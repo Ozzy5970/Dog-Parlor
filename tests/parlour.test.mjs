@@ -25,6 +25,10 @@ globalThis.fakeDatabase={
  from:()=>({select:()=>({eq:(_,id)=>({single:async()=>({data:{role:id,full_name:id,business_id:'shop'}})})})}),
  rpc:async(fn,p)=>{
   assert.equal(p.b,'shop')
+  if(fn==='tablet_staff'){
+   assert.match(p.digest,/^[a-f0-9]{64}$/)
+   return {data:{id:'b',name:'Mia'}}
+  }
   if(fn==='diary_read')return {data:{state:structuredClone(dbState),seen:keys.has(p.k)}}
   assert.equal(fn,'diary_commit')
   if(dbState.rev!==p.next_state.rev-1)return {data:false}
@@ -76,3 +80,24 @@ test('Staff session cannot read owner reports, load codes, fetch receipts or clo
  }
  assert.ok((await send({mode:'staff'},'owner')).message)
 })
+
+test('A booking code grants only one command key on an active shift',async()=>{
+ env.TABLET_PIN_PEPPER='synthetic-test-secret'.repeat(3)
+ dbState={...dbState,requiresOpening:true,shifts:[{staff:'b',id:uid(),name:'Mia',start:new Date().toISOString()}]}
+ const begin=await send({mode:'staff',beginBooking:true,pin:'1111'},'staff')
+ assert.ok(begin.bookingPass)
+ const {bookingPass}=begin
+ const command={...req(),action:'Book',key:bookingPass.key}
+ command.fields.time='11:00'
+ const body={mode:'staff',rev:dbState.rev,command,bookingPass}
+ assert.ok((await send({...body,bookingPass:null},'staff')).message)
+ assert.ok((await send({...body,command:{...command,key:uid()}},'staff')).message)
+ assert.ok((await send({...body,bookingPass:{...bookingPass,signature:'bad'}},'staff')).message)
+ const saved=await send(body,'staff')
+ assert.equal(saved.state.rev,body.rev+1)
+ assert.equal(dbState.events.at(-1).by,'Mia')
+ assert.equal(JSON.stringify(dbState).includes(bookingPass.signature),false)
+ assert.equal((await send(body,'staff')).state.rev,body.rev+1)
+ assert.ok((await send({...body,command:{key:uid(),action:'Accept'}},'staff')).message)
+})
+

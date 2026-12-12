@@ -118,7 +118,9 @@ test('changed prices and stale requests fail before mutation',()=>{
  assert.throws(()=>book(base,true,{...f,estimate:'1000'}))
  const requested=book(base,true)
  const moved=run(requested,'Move',{date,time:'11:00'})
- assert.equal(moved.visits[0].status,'Booked')
+ assert.equal(moved.visits[0].status,'Request')
+ assert.equal(moved.visits[0].proposed,true)
+ assert.equal(run(moved,'Accept').visits[0].status,'Booked')
  assert.equal(moved.visits[0].time,'11:00')
  assert.equal(requested.visits[0].time,'08:00')
 })
@@ -145,7 +147,7 @@ const punch=(s,who=staff)=>run(s,'Clock',{direction:'in'},who)
 const float=(s,who=staff)=>run(s,'Float',{amount:'300'},who)
 const opened=float(punch(desk))
 const out={direction:'out',reason:'End of shift'}
-const expense={amount:'100',reason:'Shampoo',category:'Grooming supplies',verified:'yes',method:'Cash'}
+const expense={amount:'100',reason:'Shampoo',category:'Grooming supplies',method:'Cash'}
 test('Shared opening requires a clocked-in worker and cannot be repeated',()=>{
  assert.throws(()=>float(desk),/Clock in/)
  assert.throws(()=>float(punch(desk),owner),/Clock in/)
@@ -156,7 +158,7 @@ test('Shared opening requires a clocked-in worker and cannot be repeated',()=>{
  assert.throws(()=>run(early,'Expense',expense,staff),/clocked-in/)
 })
 test('Only cash withdrawals affect the drawer and change cannot exceed the original amount',()=>{
- assert.throws(()=>run(opened,'Expense',{...expense,verified:''},staff),/verify/)
+ assert.throws(()=>run(opened,'Expense',{...expense,category:''},staff),/reason/)
  const taken=run(opened,'Expense',expense,staff)
  const id=taken.entries.at(-1).id
  const change=run(taken,'Return',{amount:'25'},staff,now,id)
@@ -196,3 +198,60 @@ test('Only an owner can sign a finished, reconciled month and reopen it with a r
  assert.throws(()=>run(signed,'Reopen month',f,owner,later),/reason/)
  assert.equal(run(signed,'Reopen month',{...f,reason:'Check time'},owner,later).signed[f.month],undefined)
 })
+
+test('Quarter hours are available to staff only, with reasoned overrides for closed days',()=>{
+ assert.ok(slots(base,date,[90],false,now).includes('08:15'))
+ assert.ok(!slots(base,date,[90],true,now).includes('08:15'))
+ const closed={...f,date:'2026-12-15',override:'yes',overrideReason:'Exceptional opening'}
+ assert.throws(()=>book(base,true,closed))
+ assert.throws(()=>book(base,false,{...closed,overrideReason:''}))
+ assert.match(book(base,false,closed).events.at(-1).details,/Exceptional opening/)
+})
+test('A rescheduled family request remains pending until staff confirm the reply',()=>{
+ const family=book(base,true,f,[dog,{...dog,name:'Pip'}])
+ const proposal=run(family,'Move',{date,time:'10:15'})
+ assert.ok(proposal.visits.every(x=>x.time==='10:15'&&x.status==='Request'&&x.proposed))
+ assert.ok(run(proposal,'Accept').visits.every(x=>x.status==='Booked'&&!x.proposed&&x.time==='10:15'))
+})
+test('A proposed change to a confirmed visit protects both times without double counting overlap',()=>{
+ const proposed=run({...v,limit:1},'Move',{date,time:'11:00'})
+ const after=slots(proposed,date,[30],true,now)
+ assert.ok(!after.includes('08:00')&&!after.includes('11:00'))
+ assert.equal(run(proposed,'Withdraw proposal').visits[0].time,'08:00')
+ assert.ok(slots(run(proposed,'Accept'),date,[30],true,now).includes('08:00'))
+ assert.ok(slots(run(v,'Move',{date,time:'08:15'}),date,[30],true,now).includes('08:30'))
+})
+test('Settling a shopping trip records exactly one return with a preserved original and matching audit',()=>{
+ const taken=run(opened,'Expense',{...expense,reason:'Pencils'},staff)
+ const id=taken.entries.at(-1).id
+ const details={category:'Stationery',actual:'65',reason:'Pens',receipt:'sample'}
+ const settled=run(taken,'Update expense',details,staff,now,id)
+ assert.equal(report(settled,date).expected,23500)
+ assert.equal(settled.entries.at(-1).amount,3500)
+ assert.equal(settled.entries.at(-2).receipt,'sample')
+ assert.equal(settled.entries.at(-2).amount,10000)
+ assert.equal(settled.events.at(-1).staff,staff.id)
+ assert.match(settled.events.at(-1).details,/Pencils/)
+ assert.throws(()=>run(settled,'Return',{amount:'35'},staff,now,id))
+ assert.throws(()=>run(settled,'Update expense',{...details,actual:'30'},staff,now,id))
+ assert.equal(report(run(settled,'Update expense',details,staff,now,id),date).expected,23500)
+})
+test('A size package charges once for included work and each distinct paid extra',()=>{
+ const shop={...base,services:[{...base.services[0],name:'Large dog full groom',size:'Large'}],options:[
+ {id:'n',name:'Nails',price:8000},{id:'b',name:'Body clip',price:10000},{id:'e',name:'Clean ears',price:4000},{id:'t',name:'Teeth brushing',price:5000}]}
+ const choice={...dog,cut:'Summer cut',extras:'b,n,e,t,e'}
+ const order=book(shop,false,{...f,estimate:'44000'},[choice])
+ assert.equal(order.visits[0].price,44000)
+ assert.equal(order.visits[0].breakdown.find(x=>x.name==='Body clip').amount,0)
+ assert.throws(()=>book(shop,true,f,[choice]))
+ assert.throws(()=>book(shop,false,{...f,estimate:'35000'},[choice]))
+ assert.equal(book(shop,true,f,[{...dog,cut:'Summer cut'}]).visits[0].price,35000)
+})
+test('Immediate clock-out remains visible and staff cannot mutate records after leaving',()=>{
+ const ended=run(opened,'Clock',{direction:'out',reason:'Clocked in by mistake'},staff)
+ assert.ok(staffView(ended,staff,now).shifts[0].end)
+ assert.equal(ended.shifts[0].start,ended.shifts[0].end)
+ assert.throws(()=>book(ended),/clocked-in/)
+ assert.equal(punch(ended).shifts.length,2)
+})
+

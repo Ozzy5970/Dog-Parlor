@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.106.1'
-import {apply,changes,day,plus,slots,staffView} from '../_shared/diary.ts'
+import {apply,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
 import type {Actor,Diary} from '../_shared/diary.ts'
 
 const origins=['https://groomersdogparlour.co.za','https://www.groomersdogparlour.co.za',Deno.env.get('DIARY_STAGING_ORIGIN')].filter(Boolean)
@@ -16,7 +16,7 @@ Deno.serve(async req=>{
  try{
   const text=await req.text()
   if(text.length>700000)return fail('Please shorten your notes.')
-  const {mode,command,rev,token,date,services,pin,employee,receipt,photo}=JSON.parse(text)
+  const {mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass}=JSON.parse(text)
   const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
   const web=mode==='web'
   let actor:Actor={id:'',name:'Online',role:'public'}
@@ -34,15 +34,21 @@ Deno.serve(async req=>{
   if(actor.role==='owner'&&mode==='staff')return fail('Use the shared staff account on this tablet.')
   const authActor=actor
   if(!web&&employee&&actor.role!=='owner')return fail('Owner login required.')
-  if(!web&&(employee||['Clock','Float','Pause','Expense','Return','Close'].includes(command?.action))){
+  // A booking starts with a code. Return a short-lived, signed authorisation
+  // bound to this tablet, shift and command key without retaining the code.
+  async function mac(value:string){
+   const key=Deno.env.get('TABLET_PIN_PEPPER')
+   if(!key||key.length<32)throw Error()
+   const encoder=new TextEncoder()
+   const secret=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',secret,encoder.encode(value))),x=>x.toString(16).padStart(2,'0')).join('')
+  }
+  const needCode=authActor.role==='staff'&&(beginBooking||command&&command.action!=='Book')
+  if(!web&&(employee||needCode)){
    let digest=null
    if(!employee?.list){
-    const key=Deno.env.get('TABLET_PIN_PEPPER')
-    if(!key||key.length<32)return fail('Staff codes are not configured.')
     if(typeof pin!=='string'||!/^\d{4}$/.test(pin))return fail('Enter your four-digit code.')
-    const encoder=new TextEncoder()
-    const secret=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
-    digest=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',secret,encoder.encode(business+':'+pin))),x=>x.toString(16).padStart(2,'0')).join('')
+    digest=await mac(business+':'+pin)
    }
    if(employee&&!employee.list&&!employee.name?.trim())return fail('Enter an employee name.')
    const {data,error}=await db.rpc('tablet_staff',{b:business,admin_id:employee?actor.id:null,staff_id:employee?.id||null,display_name:employee?.name?.trim().slice(0,60)||null,digest})
@@ -62,6 +68,16 @@ Deno.serve(async req=>{
   const {data,error}=await db.rpc('diary_read',{b:business,k})
   if(error||!data?.state)throw Error()
   const s:Diary=data.state
+  if(authActor.role==='staff'&&(beginBooking||command?.action==='Book')){
+   const shift=s.shifts.find(x=>!x.end&&stamp(x.start).startsWith(day())&&(beginBooking?x.staff===actor.id:x.id===bookingPass?.shift))
+   if(!shift)return fail('Use the code of a clocked-in employee.')
+   const expiry=beginBooking?Date.now()+900000:bookingPass?.expiry
+   const key=beginBooking?crypto.randomUUID():command.key
+   const signature=await mac(JSON.stringify(['book',business,authActor.id,shift.id,shift.staff,key,expiry]))
+   if(beginBooking)return respond({bookingPass:{key,expiry,shift:shift.id,signature},name:shift.name})
+   if(!Number.isSafeInteger(expiry)||expiry<Date.now()||signature!==bookingPass?.signature)return fail('Booking access expired. Enter your code again.')
+   actor={role:'staff',name:shift.name,id:shift.staff}
+  }
   if(receipt&&!web){
    if(authActor.role!=='owner'||!s.entries.some(e=>e.receipt===receipt))return fail('Receipt unavailable.')
    const {data}=await db.storage.from('parlour-receipts').createSignedUrl(business+'/'+receipt+'.jpg',90)
@@ -77,7 +93,7 @@ Deno.serve(async req=>{
   if(web&&s.events.filter(e=>e.action==='Request'&&Date.parse(e.at)>Date.now()-60000).length>=12)return fail('Please try again in a minute.')
   if(command.fields)delete command.fields.receipt
   let file:Uint8Array|undefined
-  if(!web&&command.action==='Expense'&&photo){
+  if(!web&&['Expense','Update expense'].includes(command.action)&&photo){
    file=Uint8Array.from(atob(photo),c=>c.charCodeAt(0))
    if(file.length>500000||file[0]!==255||file[1]!==216||file[2]!==255)return fail('Use a smaller JPEG receipt.')
    command.fields.receipt=crypto.randomUUID()

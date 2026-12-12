@@ -1,4 +1,4 @@
-import {day,plus,at,uid,local} from '../../supabase/functions/_shared/diary'
+import {day,plus,at,uid,local,options} from '../../supabase/functions/_shared/diary'
 import type {Diary,Visit,Actor} from '../../supabase/functions/_shared/diary'
 export const demo=import.meta.env.VITE_REHEARSAL==='yes'
 export const guest:Actor={id:'web',name:'Online',role:'public'}
@@ -9,13 +9,16 @@ export function operator(code:string){
  if(!person)throw Error('Check your four-digit staff code.')
  return {...person,role:'staff' as const}
 }
-export const cache='groomers:rehearsal:v5'
+export const cache='groomers:rehearsal:v6'
 export function seed():Diary{
  const d=day(),tomorrow=plus(d,new Date(d).getUTCDay()===6?2:1)
  const hours=['08:00','17:00']
  const s:Diary={rev:0,requiresOpening:true,limit:5,notice:30,advance:60,interval:30,paused:false,wa:'',blocks:[],events:[],entries:[],visits:[],shifts:[],
  hours:{1:hours,2:hours,3:hours,4:hours,5:hours,6:['08:00','13:00']},
  services:[['Small dog full groom',350,90,'Small'],['Medium dog full groom',450,120,'Medium'],['Large dog full groom',550,150,'Large'],['Wash & brush',250,60,'All'],['Nail clipping',80,20,'All']].map(([name,price,mins,size],i)=>({name:String(name),price:Number(price)*100,mins:Number(mins),id:String(i),size:String(size),active:true}))}
+ // Illustrative add-on fees only. Real accounts use their own approved menu.
+ const charges:Record<string,number>={'Body clip':100,'Trim feet':40,'Trim face':50,'Clean under tail':30,'Shave tummy':40,'Wash & blow dry':150,'Brush':40,'Dip':50,'Special shampoo':30,'Nails':80,'Glands':60,'Clean ears':40,'Teeth brushing':50,'Thin out':80,'Puffy legs':70}
+ s.options=options(s).filter(x=>x.name in charges||x.name.startsWith('Blade')).map(x=>({...x,price:(charges[x.name]||0)*100}))
  function visit(name:string,client:string,breed:string,svc:number,time:string,status:Visit['status'],care='None reported',date=d){
   const z=s.services[svc],id=uid(),taken=['Ready','Here','Collected'].includes(status)
   const earlier=new Date(at(date,time)).toISOString()
