@@ -34,6 +34,37 @@ function Brand(){return <div className="brand"><img src="/logo-transparent-optim
 function careLabel(value:string){
  return ['Unknown','Check with owner','Check with homeowner'].includes(value)?'Confirm medical or handling needs with the customer at drop-off':value
 }
+function useDiarySwipe(step:(direction:-1|1)=>void){
+ const start=useRef<{id:number,x:number,y:number}|null>(null)
+ const dragged=useRef(false)
+ return {
+  onPointerDown(e:React.PointerEvent<HTMLElement>){
+   start.current=null
+   dragged.current=false
+   const target=e.target as Element
+   if(!e.isPrimary||e.button!==0||!target.closest('.dayTitle,.journalPage')||target.closest('.tabs'))return
+   start.current={id:e.pointerId,x:e.clientX,y:e.clientY}
+   // Keep the original control as the tap target even when the pointer moves.
+   const control=target.closest('button,input')||target
+   control.setPointerCapture(e.pointerId)
+  },
+  onPointerCancel(){start.current=null},
+  onPointerUp(e:React.PointerEvent<HTMLElement>){
+   const origin=start.current
+   if(!origin||origin.id!==e.pointerId)return
+   start.current=null
+   const dx=e.clientX-origin.x,dy=e.clientY-origin.y
+   dragged.current=Math.hypot(dx,dy)>12
+   if(Math.abs(dx)>=52&&Math.abs(dx)>Math.abs(dy)*1.5)step(dx<0?1:-1)
+  },
+  onClickCapture(e:React.MouseEvent<HTMLElement>){
+   // A swipe over Ready or a date must never also activate it.
+   if(dragged.current&&e.detail>0){e.preventDefault();e.stopPropagation()}
+   dragged.current=false
+  }
+ }
+}
+
 function RequestBell({count,open}:{count:number,open:()=>void}){
  return <button className={'requestBell'+(count?' unread':'')} onClick={open} aria-label={'Booking requests, '+count}>
  <Bell aria-hidden="true"/><b aria-live="polite">{count}</b></button>
@@ -173,6 +204,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
   }catch{warn('Owner sign-in failed. Check your details.')}finally{wait(false)}
  }
  const selectDate=(d:string)=>{pick(d);filterBy('All')}
+ const swipe=useDiarySwipe(n=>selectDate(plus(date,n)))
  useEffect(()=>{if(!toast)return;const handle=setTimeout(()=>say(''),3600);return()=>clearTimeout(handle)},[toast])
  useEffect(()=>{
   let live=true
@@ -312,7 +344,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
   const delivery=['Both','Deliver'].includes(x.transport)
   write(greeting+(kind==='Soon'?names+' should be ready in about 20 minutes.':kind==='Proposal'?'could we see '+names+' on '+nice(x.date)+' at '+x.time+' instead? Please reply to confirm if that works for you.':kind==='Confirmation'?'your booking for '+names+' is confirmed for '+nice(x.date)+' at '+x.time+'.':kind==='Ready'?names+(delivery?' is ready for delivery. We’ll confirm the drop-off with you.':' is ready for you to pick up!'): 'we’re getting in touch about '+names+'’s visit on '+nice(x.date)+'. ')+' — Groomers Dog Parlour')
  }
- const form=(action:string,content:ReactNode,label:string)=> <form className="stack" onSubmit={e=>{e.preventDefault();void act(action,fields(e.currentTarget))}}>{content}<button className="primary">{label}</button></form>
+ const form=(action:string,content:ReactNode,label:string)=> <form className="stack" onSubmit={e=>{e.preventDefault();void act(action,fields(e.currentTarget))}}>{content}<button className={action==='Ready'?'markReady':action==='Collect'?'handover':'primary'}>{label}</button></form>
  const button=(label:string,view:string,item='',icon:ReactNode=null,style='')=><button key={label} className={style} onClick={()=>open(view,item)}>{icon}{label}</button>
  const history=(items:Visit[])=>items.map(x=><button key={x.id} className="record" onClick={()=>open('Visit',x.id)}><Dog breed={x.breed}/><span><b>{x.name} · {x.client}</b><small>{nice(x.date)} {x.date.slice(0,4)} · {x.status} · {x.title}</small></span></button>)
  function renderPanel(){
@@ -354,7 +386,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  {button('Closures','Closures','',<CalendarDays/>)}
  {button('Booking settings','Settings','',<Settings/>)}
  {till.closed&&button('Reopen till','Reopen')}
- <details><summary>Adjust a visit or issue a refund</summary><label>Find a visit<input value={query} onChange={e=>search(e.target.value)}/></label>{history(visits.filter(x=>x.status!=='Request'&&(query.trim()||x.date===today)&&[x.client,x.name,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)))}</details>
+ <details><summary>Visit payments and refunds</summary><label>Find a visit<input value={query} onChange={e=>search(e.target.value)}/></label>{history(visits.filter(x=>x.status!=='Request'&&(query.trim()||x.date===today)&&[x.client,x.name,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)))}</details>
  <button onClick={lock}><LogOut/>Lock management</button></>
  if(owner&&page==='Staff codes')return <TeamAdmin token={ownerToken}/>
  if(page==='Reset')return <><p>Replace the fictional data on this device. Choose where to start.</p><button onClick={()=>{localStorage.setItem(cache,JSON.stringify(openingSample()));location.reload()}}>Before opening</button><button onClick={()=>{localStorage.removeItem(cache);location.reload()}}>Busy day</button></>
@@ -413,9 +445,9 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  {v.original&&<button onClick={()=>act('Withdraw proposal')}>Keep original appointment</button>}
  </>}
  {booked&&v.date<=today&&button('Check in','Arrive',id,<Check/>,'primary')}
- {v.status==='Here'&&<div className="two">{button('Ready','Ready',id,<Check/>,'handover')}<button onClick={()=>notify(v)}><MessageCircle/>Notify</button></div>}
+ {v.status==='Here'&&<div className="two">{button('Ready','Ready',id,<Check/>,'markReady')}<button onClick={()=>notify(v)}><MessageCircle/>Notify</button></div>}
  {isActive&&delivery&&v.status!=='With driver'&&button('Send with driver','Dispatch',id,<Truck/>)}
- {isActive&&button(v.status==='With driver'?'Confirm delivery':'Hand over','Collect',id,<Check/>,ready?'primary':'')}
+ {isActive&&button(v.status==='With driver'?'Confirm delivery':'Hand over','Collect',id,<Check/>,ready?'handover':'')}
  {v.legacy&&owner&&v.status!=='Collected'&&button('Verify agreed price','Quote',id)}
  {!request&&!v.legacy&&balance>0&&button('Take payment · '+money(balance),'Payment',id,<Wallet/>)}
  {family.length>1&&family.includes(v)&&button('Pay for '+family.length+' dogs together','Pay family',id)}
@@ -509,10 +541,10 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  {closed&&button('Owner login','Owner login')}
  {closed&&!demo&&<button onClick={()=>void logout?.()}>Sign out of tablet</button>}
  </main>:
- <main className="wrap journal">
+ <main className="wrap journal" {...swipe}>
  <div className="between diaryHeading">
  <div className="dayTitle"><button aria-label="Previous day" onClick={()=>selectDate(plus(date,-1))}><ChevronLeft/></button>
- <h1><label>{nice(date,true)}{date.slice(0,4)!==today.slice(0,4)?' '+date.slice(0,4):''}<CalendarDays size={20}/><input aria-label="Diary date" type="date" value={date} onChange={e=>{if(e.target.value)selectDate(e.target.value)}} onClick={e=>{try{e.currentTarget.showPicker()}catch{/* Native date control */}}}/></label></h1>
+ <h1><label>{nice(date,true)}{date.slice(0,4)!==today.slice(0,4)?' '+date.slice(0,4):''}<input aria-label="Diary date" type="date" value={date} onChange={e=>{if(e.target.value)selectDate(e.target.value)}} onClick={e=>{try{e.currentTarget.showPicker()}catch{/* Native date control */}}}/></label></h1>
  <button aria-label="Next day" onClick={()=>selectDate(plus(date,1))}><ChevronRight/></button></div>
  <div className="line controls">
  <RequestBell count={requests.length} open={()=>open('Requests')}/>
@@ -533,7 +565,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  <div className="service"><span>{x.title.replace(/^(Small|Medium|Large) dog /i,'').replace(/^full/,'Full')}</span>
  <Manner value={x.temper||x.behaviour}/>{warn&&<small className="care"><TriangleAlert size={14}/>{careLabel(x.care)}</small>}</div>
  <span className={'status '+(here?'here':ready?'ready':booked?'booked':'')}>{ready&&<Check size={15}/>}{here?'In care':x.status}</span></button>
- {here?<div className="hereActions">{button('Ready','Ready',x.id,<Check/>,'handover')}<button className="notify" aria-label={'Notify '+x.name} onClick={()=>notify(x)}><MessageCircle size={17}/></button></div>:ready?button(['Both','Deliver'].includes(x.transport)?'Dispatch':'Hand over',['Both','Deliver'].includes(x.transport)?'Dispatch':'Collect',x.id,null,'handover'):booked&&x.date<=today?button('Check in','Arrive',x.id):button('Details','Visit',x.id)}
+ {here?<div className="hereActions">{button('Ready','Ready',x.id,<Check/>,'markReady')}<button className="notify" aria-label={'Notify '+x.name} onClick={()=>notify(x)}><MessageCircle size={17}/></button></div>:ready?button(['Both','Deliver'].includes(x.transport)?'Dispatch':'Hand over',['Both','Deliver'].includes(x.transport)?'Dispatch':'Collect',x.id,null,'handover'):booked&&x.date<=today?button('Check in','Arrive',x.id):button('Details','Visit',x.id)}
  </div>})}
  {!filtered.length&&!(filter==='All'&&protectedTimes.length)&&<div className="empty"><PawPrint/><h3>{filter==='All'?'No visits scheduled':'Nothing here yet'}</h3>{filter==='All'&&<p>Choose another day or add a booking.</p>}</div>}
  </section></div></main>}
