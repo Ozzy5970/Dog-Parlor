@@ -1,2 +1,5 @@
 [functions.submit-booking-request]
 verify_jwt = false
+[functions.parlour]
+# Public catalogue and request share this endpoint. Verify staff JWTs in handler.
+verify_jwt = false

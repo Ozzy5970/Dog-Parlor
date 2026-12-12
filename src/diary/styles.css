@@ -1,0 +1,187 @@
+.gp{--ink:#292a32;--muted:#696b73;--red:#ae2739;--line:#e7e5e1;min-height:100dvh;background:#f8f7f4;color:var(--ink);font:16px/1.45 'Plus Jakarta Sans',Arial,sans-serif;letter-spacing:-.012em}
+.gp *{box-sizing:border-box}
+.gp .wrap{width:min(1290px,94%);margin:auto}
+.gp header{background:white;border-bottom:1px solid var(--line)}
+.gp .top,.gp .between,.gp .line,.gp nav,.gp .sidefoot,.gp .stepper,.gp .brand,.gp .status,.gp .care,.gp .tabs,.gp .tick{display:flex;align-items:center;gap:10px}
+.gp .top,.gp .between{justify-content:space-between}
+.gp .top{min-height:86px}
+.gp .brand{color:#a71f32;font:bold 28px/.96 Georgia,serif;letter-spacing:-1px;gap:4px}
+.gp .brand small{display:block;text-transform:uppercase;color:#5c4647;font:700 11px/1.2 Arial;letter-spacing:2.6px;margin:5px 0 0 2px}
+.gp .brandDog{width:62px}
+.gp .dogPic{width:52px;flex:none}
+.gp button,.gp .btn,.gp summary,.gp .times span{cursor:pointer;border:1px solid #dcdcd9;background:white;min-height:45px;display:inline-flex;justify-content:center;align-items:center;gap:8px;padding:10px 16px;border-radius:11px;font:650 15px/1.3 'Plus Jakarta Sans',Arial,sans-serif;color:var(--ink);transition:.16s;letter-spacing:-.012em}
+.gp button:disabled,.gp fieldset:disabled{opacity:.55;cursor:wait}
+.gp button:hover,.gp .btn:hover,.gp summary:hover,.gp .times span:hover{background:#f4f2ee;border-color:#c5bdb7}
+.gp button:active{transform:translateY(1px)}
+.gp .bare,.gp nav button,.gp .month button,.gp .tabs button,.gp button.visit,.gp button.request{background:transparent;border:0;box-shadow:none}
+.gp nav button{font-size:16px;min-height:48px;padding:10px 17px;color:#64646a}
+.gp button svg,.gp .btn svg{width:20px;height:20px;flex:none}
+.gp nav .navOn,.gp button.selected,.gp .times input:checked+span{color:var(--red);background:#fbecee;border-color:var(--red)}
+.gp .primary{background:var(--red);color:white;border-color:var(--red);box-shadow:0 2px 3px #7c283222;min-height:48px;padding:12px 20px}
+.gp .primary:hover{background:#8c1b2b;color:white;border-color:#8c1b2b}
+.gp .titlebar{padding:34px 0 24px}
+.gp .eyebrow{text-transform:uppercase;letter-spacing:1.8px;font-size:12px;font-weight:800;color:var(--red);margin-bottom:5px}
+.gp .eyebrow span{color:#6d6d75}
+.gp h1,.gp h2{font:700 clamp(29px,3vw,42px)/1.17 Georgia,serif;letter-spacing:-.035em}
+.gp h2{font-size:30px}
+.gp h3{font-weight:750;font-size:18px;letter-spacing:-.03em}
+.gp .stepper{background:white;border-radius:12px;border:1px solid #dddcd7;gap:0}
+.gp .stepper button{border:none;padding:9px 12px;min-width:44px;background:transparent}
+.gp .stepper button:hover,.gp .bare:hover,.gp .month button:hover{background:#f4edea}
+.gp .controls{gap:16px}
+.gp .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(308px,27%);gap:24px;padding-bottom:54px;align-items:start}
+.gp aside{grid-column:2;display:grid;gap:20px;min-width:0}
+.gp .diary{grid-row:1;min-width:0;overflow:hidden}
+.gp .paper{border-radius:19px;border:1px solid var(--line);box-shadow:0 2px 5px #38260c05;background:white}
+.gp .tabs{border-bottom:1px solid var(--line);gap:26px;padding:0 23px;overflow:auto}
+.gp .tabs button{position:relative;border-radius:0;min-height:69px;padding:0 2px;font-size:15px;color:var(--muted);white-space:nowrap}
+.gp .tabs button.on{color:var(--red)}
+.gp .tabs .on:after{position:absolute;bottom:0;width:100%;height:3px;content:"";background:var(--red);border-radius:3px 3px 0 0}
+.gp .tabs span,.gp .count{display:inline-grid;place-items:center;font-size:13px;border-radius:8px;min-width:24px;height:24px;background:#f2f2f1}
+.gp .tabs .on span,.gp .count{background:#fbecee;color:var(--red)}
+.gp .row{display:grid;grid-template-columns:minmax(0,1fr) 114px;gap:18px;align-items:center;padding:0 22px;border-bottom:1px solid #eeeae6;min-height:98px}
+.gp .row:last-child{border:none}
+.gp .row:hover{background:#fdfbf8}
+.gp button.visit{display:grid;grid-template-columns:58px 52px minmax(115px,1fr) minmax(130px,1.28fr) 92px;gap:13px;padding:15px 0;text-align:left;min-height:96px;line-height:1.45}
+.gp .visit .dogPic,.gp .record .dogPic{width:52px;height:52px}
+.gp time{font-size:16px;font-variant-numeric:tabular-nums}
+.gp .identity b{font-size:18px;letter-spacing:-.025em}
+.gp .service,.gp .identity{min-width:0;overflow-wrap:anywhere}
+.gp .service span{font-weight:600}
+.gp small,.gp .hint{display:block;color:var(--muted);font-size:14px;font-weight:500;line-height:1.45;margin-top:3px}
+.gp .care{color:#a45618;gap:4px;align-items:flex-start}
+.gp .care svg{width:15px;height:15px;margin-top:3px}
+.gp .status{justify-self:start;font-size:13px;gap:4px;border-radius:30px;background:#f2f1ee;color:#615f63;font-weight:700;padding:6px 11px}
+.gp .here{background:#fff1d4;color:#8a520c}
+.gp .booked{background:#eaf1fb;color:#325e97}
+.gp .ready{background:#dff3e8;color:#226244}
+.gp .status svg{width:15px;height:15px}
+.gp .notify{color:#26614c;border-color:#bfdbd0;background:#f8fdfa}
+.gp .handover{background:#267055;color:white;border-color:#267055}
+.gp .handover:hover{background:#18523c}
+.gp .row>button:last-child{padding:10px 6px}
+.gp .inbox,.gp .calendar{padding:20px 22px}
+.gp .inbox h3 svg{color:var(--red)}
+.gp .inbox .between{margin-bottom:14px}
+.gp .request{width:100%;border-radius:0!important;justify-content:space-between;text-align:left;padding:14px 0;overflow-wrap:anywhere;border-top:1px solid var(--line)!important}
+.gp .request:last-child{padding-bottom:1px}
+.gp .request span{font-size:14px;background:#fbecee;color:var(--red);border-radius:9px;padding:11px 13px}
+.gp .request:hover span{background:#f4d9dc}
+.gp .bare{min-width:36px;min-height:42px;padding:5px}
+.gp .month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px 1px;justify-items:center}
+.gp .month small{padding:7px 0;font-size:13px;font-weight:bold}
+.gp .month button{border-radius:50%;width:38px;padding:0;min-height:38px;font-weight:500;font-size:14px;position:relative}
+.gp button.current{background:#fbecee;color:var(--red)}
+.gp button.chosen,.gp button.chosen:hover{background:var(--red);color:white;font-weight:800}
+.gp .month .dim{color:#99999d}
+.gp .dot:after{content:'';width:4px;height:4px;border-radius:50%;background:var(--red);position:absolute;bottom:2px}
+.gp .chosen:after{background:white}
+.gp .sidefoot{font-size:14px;color:var(--muted);justify-content:center;flex-wrap:wrap}
+.gp .sidefoot button{color:var(--red)}
+.gp .panel{position:fixed;margin:auto;padding:0;width:min(560px,96%);max-height:93dvh;overflow:auto;color:var(--ink);border:0;border-radius:20px;box-shadow:0 25px 90px #2222}
+.gp .panel::backdrop{background:#201e2777;backdrop-filter:blur(3px)}
+body:has(.gp dialog[open]){overflow:hidden}
+.gp .panelTop{position:sticky;top:0;background:white;border-bottom:1px solid var(--line);z-index:2;padding:16px 24px}
+.gp .panelBody,.gp .stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.gp .panelBody{padding:22px 24px 28px;overflow-wrap:anywhere}
+.gp .panelBody button{min-height:48px}
+.gp .two,.gp .shopgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gp label{display:grid;gap:6px;font-weight:650;font-size:15px;min-width:0}
+.gp input,.gp select,.gp textarea{border:1px solid #cecdd0;padding:11px;border-radius:9px;background:white;font:500 16px/1.4 'Plus Jakarta Sans',Arial,sans-serif;min-height:47px;min-width:0;width:100%}
+.gp select{appearance:none;padding-right:32px;background:white url("data:image/svg+xml,%3Csvg width='14' height='8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L7 7L13 1' stroke='%23444444' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center}
+.gp .tick input{width:23px;height:23px;min-height:0;accent-color:var(--red);flex:none}
+.gp .block,.gp .notice,.gp .warning,.gp .bad{background:#f7f6f2;padding:16px;border-radius:13px}
+.gp .warning,.gp .notice{background:#fff1d9;color:#7e460c}
+.gp .bad{color:#901b29;background:#ffe4e7;position:sticky;top:75px;z-index:1}
+.gp .times{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:7px}
+.gp .times label{position:relative}
+.gp .times input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.gp .times input:focus-visible+span{outline:3px solid var(--red)}
+.gp .record{justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+.gp summary{width:100%;justify-content:space-between}
+.gp summary:after{content:'+';font-size:20px}
+.gp details[open] summary:after{content:'−'}
+.gp details>*+*{margin-top:12px}
+.gp .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:14px 24px;border-radius:15px;background:#233d32;color:white;box-shadow:0 5px 20px #0002;z-index:20}
+.gp .empty,.gp.center{text-align:center;display:grid;justify-items:center;align-content:center;gap:12px;padding:72px 16px;color:var(--muted)}
+.gp .hero{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center;padding:60px 5%}
+.gp .hero h1{font-size:clamp(36px,5.2vw,74px)}
+.gp .hero .primary{align-self:flex-start}
+.gp .pack{display:flex;align-items:end}
+.gp .pack svg{width:36%}
+.gp .pack svg+svg{margin-left:-7%}
+.gp .pack svg:nth-child(2){width:43%;z-index:1;transform:translateY(-18%)}
+.gp .shopgrid{padding:0 0 48px;grid-template-columns:1.3fr 1fr;gap:24px}
+.gp .shopgrid section{padding:26px}
+.gp .price{border-bottom:1px solid var(--line);padding-bottom:12px}
+.gp footer{padding:20px;text-align:center}
+@media(max-width:1200px){
+.gp .layout{gap:14px;grid-template-columns:minmax(0,1fr) 296px}
+.gp .calendar,.gp .inbox{padding:14px}
+.gp .row{padding:0 14px;gap:8px;grid-template-columns:minmax(0,1fr) 100px}
+.gp button.visit{gap:8px;grid-template-columns:49px 45px minmax(92px,1fr) minmax(100px,1.1fr) 82px}
+.gp .visit .dogPic{width:45px;height:45px}
+.gp .tabs{gap:16px}
+}
+@media(max-width:1000px){
+.gp .layout{display:flex;flex-direction:column;align-items:stretch}
+.gp aside{display:flex;flex-wrap:wrap;gap:12px}
+.gp .inbox{width:100%;display:flex;align-items:center;gap:15px;flex-wrap:wrap;padding:9px 16px}
+.gp button.request{flex:1;border:none!important;padding:4px 0;min-width:200px}
+.gp .inbox .between{margin:0}
+.gp .sidefoot,.gp .calendar{display:none}
+.gp .top{flex-wrap:wrap;padding:12px 0}
+.gp nav button{padding:8px 10px}
+.gp .brand{font-size:24px}
+.gp .brandDog{width:48px}
+.gp .practice{padding:10px;font-size:14px}
+}
+@media(max-width:820px){
+.gp nav{order:3;width:100%;justify-content:space-between;gap:3px}
+.gp .titlebar{flex-wrap:wrap;gap:18px;padding:22px 0 16px}
+.gp .tabs{gap:16px;padding:0 12px}
+.gp .tabs button{min-height:56px}
+.gp .top{gap:6px}
+.gp .hero,.gp .shopgrid{grid-template-columns:1fr}
+.gp .pack{max-width:350px;margin:auto}
+}
+@media(max-width:670px){
+.gp nav button{flex-direction:column;gap:4px;font-size:13px;flex:1;padding:8px 2px}
+.gp .controls{justify-content:space-between;width:100%;gap:6px}
+.gp .controls .primary{padding:10px}
+.gp .inbox{gap:8px}
+.gp .inbox .between{width:100%}
+.gp .tabs{gap:12px;justify-content:space-between}
+.gp .tabs button{font-size:14px;gap:3px}
+.gp .tabs span{min-width:17px;font-size:12px}
+.gp .row{position:relative;grid-template-columns:1fr 86px;padding:10px 10px;gap:4px}
+.gp button.visit{grid-template-columns:46px 1fr;gap:5px 9px;min-height:88px;padding:0}
+.gp time{font-size:14px;text-align:center}
+.gp .identity{grid-row:1;grid-column:2}
+.gp .identity b{font-size:16px}
+.gp .identity small{margin:0}
+.gp .service{grid-column:2;font-size:14px}
+.gp .service small:NOT(.care){display:none}
+.gp .status{position:absolute;right:13px;top:10px;padding:5px 10px}
+.gp .row>button:last-child{margin-top:36px;font-size:14px}
+.gp .visit .dogPic{grid-row:1;grid-column:1}
+.gp .panelBody,.gp .panelTop{padding:16px}
+.gp .two{grid-template-columns:1fr}
+.gp .practice svg{display:none}
+.gp .brand{font-size:21px}
+.gp .brand small{font-size:10px;letter-spacing:1.9px}
+.gp .brandDog{width:40px}
+}
+.gp .smallDate{display:none}
+@media(max-width:1000px){
+ .gp .smallDate{display:block}
+ .gp .smallDate span{position:absolute;clip-path:inset(100%);height:1px}
+ .gp .smallDate input{width:150px;font-size:14px}
+ .gp .controls{flex-wrap:wrap}
+ .gp .titlebar{flex-wrap:wrap}
+}
+@media(max-width:540px){.gp .smallDate{order:3;width:100%}.gp .smallDate input{width:100%;min-height:38px;padding:5px 10px}}
+.gp .row button.visit{overflow-wrap:anywhere}
+.gp p{overflow-wrap:anywhere}
+.gp .panel .stack{min-width:0}
+
