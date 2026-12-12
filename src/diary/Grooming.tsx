@@ -1,0 +1,56 @@
+import {useState} from 'react'
+import {Dog as Pup} from 'lucide-react'
+import type {Visit,Dog,Diary} from '../../supabase/functions/_shared/diary'
+import {options,preset} from '../../supabase/functions/_shared/diary'
+
+const manners=['Friendly','Nervous','Caution','Unsure']
+const coats=['Clear','Some knots','Matted','Unsure']
+const language=['Comfortable with grooming','Nervous or sensitive','Needs extra handling care','Not sure yet']
+const texture=['Tangle-free','Some tangles','Matted areas','Not sure yet']
+export function Manner({value}:{value?:string}){
+ if(!value)return null
+ const kind=value==='Friendly'||value==='Relaxed'?'friendly':value==='Caution'?'caution':value==='Nervous'?'nervous':'unknown'
+ return <span className={'manner '+kind}><Pup size={17}/>{value}</span>
+}
+export function Questions({dog,change}:{dog:Dog,change?:(patch:Partial<Dog>)=>void}){
+ return <>
+ <div className="two">
+ <label>Coat condition<select name="coatReport" value={change?dog.coatReport||'':undefined} defaultValue={change?undefined:dog.coatReport||''} required={!!change} onChange={e=>change?.({coatReport:e.target.value})}>
+ <option value="">Select coat condition</option>{coats.map((x,i)=><option key={x} value={x}>{texture[i]}</option>)}</select></label>
+ <label>How is your dog with grooming?<select name="behaviour" value={change?dog.behaviour||'':undefined} defaultValue={change?undefined:dog.behaviour||''} required={!!change} onChange={e=>change?.({behaviour:e.target.value})}><option value="">Select temperament</option>{manners.map((x,i)=><option value={x} key={x}>{language[i]}</option>)}</select></label>
+ </div>
+ {change?<label className="tick"><input type="checkbox" checked={dog.callback==='yes'} onChange={e=>change({callback:e.target.checked?'yes':''})}/>Please call me to discuss the cut</label>:<label>Call about the cut<select name="callback" defaultValue={dog.callback||''}><option value="">No call needed</option><option value="yes">Call requested</option></select></label>}
+ </>
+}
+
+export function Sheet({v,s}:{v:Visit,s:Diary}){
+ const all=options(s)
+ const sv=s.services.find(x=>x.id===v.service)
+ const defaults=v.breakdown?.slice(1).map(x=>x.name)??(sv?all.filter(x=>preset(s,sv,v.cut).includes(x.id)).map(x=>x.name):[])
+ const cutName=({'Typical breed groom':'Breed groom','Discuss with groomer':'Discuss cut'} as Record<string,string>)[v.cut]||v.cut
+ const initial=v.workItems||[...defaults,cutName]
+ const [checked,set]=useState(()=>new Set(initial.filter(x=>!x.startsWith('Blade')&&all.some(y=>y.name===x))))
+ const [blade,choose]=useState(()=>initial.find(x=>x.startsWith('Blade'))||'')
+ const items=(names:string[])=>names.map(name=>{
+  const item=all.find(x=>x.name===name)
+  return item?<label className="tick" key={item.id}><input type="checkbox" name={'finish_'+item.id} value={name} checked={checked.has(name)} onChange={e=>{
+   const next=new Set(checked)
+   if(e.target.checked)next.add(name);else next.delete(name)
+   set(next)
+  }}/>{name==='Body clip'?'Trim body':name==='Breed groom'?'Typical breed groom':name}</label>:null
+ })
+ return <>
+ <div className="two"><label>Coat<select name="coat" defaultValue={v.coat||v.coatReport||'Unsure'}>{coats.map((x,i)=><option key={x} value={x}>{texture[i]}</option>)}</select></label>
+ <label>Temperament<select name="temper" defaultValue={v.temper||v.behaviour||'Unsure'}>{manners.map(x=><option key={x}>{x}</option>)}</select></label></div>
+ <details className="worksheet"><summary>Grooming sheet · {checked.size+(blade?1:0)} selected</summary>
+ <div className="stack">
+ {items(['Trim & tidy'])}
+ <div className="optionGrid">{items(['Body clip','Trim feet','Trim face','Clean under tail','Clean shave face','Shave tummy'])}</div>
+ <b>Cut</b><div className="optionGrid">{items(['Scissor cut all over','Puffy legs','Breed groom','Thin out','Discuss cut','Summer cut'])}</div>
+ <label>Blade<select name="finish_blade" value={blade} onChange={e=>choose(e.target.value)}><option value="">None recorded</option>{['Blade #3','Blade 3/4','Blade #4','Blade #5','Blade #7'].map(x=><option key={x}>{x}</option>)}</select></label>
+ {blade==='Blade #7'&&<label>Finish<select name="clipFinish" defaultValue={v.cut==='Summer cut'?'Summer cut':''}><option value="">Select finish</option><option>Very short</option><option>Shaved</option><option>Summer cut</option></select></label>}
+ <b>Wash & care</b><div className="optionGrid">{items(['Wash & blow dry','Brush','Nails','Glands','Clean ears','Dip','Special shampoo'])}</div>
+ <label>Products or other notes<textarea name="products"/></label>
+ </div></details>
+ </>
+}

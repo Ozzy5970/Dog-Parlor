@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Camera,Check,Download,LockKeyhole,Wallet,Users} from 'lucide-react'
+import {Camera,Check,Plus,Pencil,Undo2,Wallet,Users,ChevronRight} from 'lucide-react'
 import {day,money,report,stamp,options,preset} from '../../supabase/functions/_shared/diary'
 import type {Diary,Entry,Fields} from '../../supabase/functions/_shared/diary'
 import {fields,nice} from './format'
@@ -9,7 +9,7 @@ import {supabase} from '../lib/supabase'
 export type Run=(action:string,f?:Fields,item?:string)=>Promise<boolean>
 type Open=(page:string,id?:string)=>void
 export function Pin({focus=false}:{focus?:boolean}){
- return <label>Staff code<input name="pin" autoFocus={focus} autoComplete="off" type="password" inputMode="numeric" enterKeyHint="go" required pattern="[0-9]{4}" maxLength={4} placeholder="Four digits"/></label>
+ return <label>Staff code<input name="pin" autoFocus={focus} autoComplete="off" type="password" inputMode="numeric" enterKeyHint="go" required pattern="[0-9]{4}" maxLength={4}/></label>
 }
 function Rands({label}:{label:string}){
  return <label>{label}<input type="number" name="amount" step=".01" min="0" required placeholder="R 0.00"/></label>
@@ -27,16 +27,50 @@ export function ShiftPanel({run,s}:{run:Run,s:Diary}){
   const data=fields(e.currentTarget)
   if(await run('Clock',{...data,direction,reason:out?(why==='Other'?data.reason:why):''})){set('');reason('End of shift')}
  }}>
- <h3>{out?'Clock out':'Clock in'}</h3>
- {out&&<><label>Reason<select value={why} onChange={e=>reason(e.target.value)}>{['End of shift','Break','Work errand','Leaving early','Clocked in by mistake','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
- {why==='Other'&&<label>Short reason<input name="reason" required maxLength={120}/></label>}</>}
- <Pin focus/><button className="primary">Enter</button></form>
+
+ {out&&<details><summary>Leaving early or by mistake?</summary><label>Reason<select value={why} onChange={e=>reason(e.target.value)}>{['End of shift','Break','Work errand','Leaving early','Clocked in by mistake','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
+ {why==='Other'&&<label>Short reason<input name="reason" required maxLength={120}/></label>}</details>}
+ <Pin focus/><button className="handover">Enter</button></form>
 }
-export function Pause({run}:{run:Run}){
- return <form className="stack" onSubmit={e=>{e.preventDefault();void run('Pause',fields(e.currentTarget))}}>
- <p>Hide new online arrival times temporarily. Confirmed visits stay booked and existing requests remain in your inbox.</p>
- <label>Pause for<select name="minutes"><option value="60">1 hour</option><option value="120">2 hours</option><option value="-1">Rest of today</option><option value="0">Resume now</option></select></label>
- <button className="primary">Update availability</button></form>
+export function Pause({run,paused}:{run:Run,paused:boolean}){
+ return <><p>{paused?'Resume online booking requests now?':'Are you sure you want to pause online requests? They’ll stay paused until someone resumes them.'}</p>
+ <button className="primary" onClick={()=>run('Pause',{state:paused?'resume':'pause'})}>Confirm</button></>
+}
+export function Shopping({s,run}:{s:Diary,run:Run}){
+ const [edit,select]=useState('')
+ const all=s.supplies||[],item=all.find(x=>x.id===edit)
+ const pending=all.filter(x=>!x.bought),done=all.filter(x=>x.bought).reverse()
+ return <>
+ <form className="stack" key={edit} onSubmit={async e=>{
+  e.preventDefault()
+  const form=e.currentTarget
+  if(await run(item?'Edit supply':'Add supply',fields(form),edit)){form.reset();select('')}
+ }}>
+ <div className="supplyForm"><label>Quantity<input name="quantity" required maxLength={32} placeholder="2 bottles" defaultValue={item?.quantity}/></label><label>Item<input name="item" required maxLength={100} placeholder="Shampoo" defaultValue={item?.item}/></label></div>
+ <button className="handover">{item?<Pencil/>:<Plus/>}{item?'Save changes':'Add to list'}</button>
+ {item&&<button type="button" onClick={()=>select('')}>Cancel edit</button>}</form>
+ <h3>To buy · {pending.length}</h3>
+ {pending.length===0&&<p>Everything is up to date.</p>}
+ {pending.map(x=><div key={x.id} className="between supplyRow"><button className="bare" onClick={()=>select(x.id)}><Pencil/><span>{x.item}<small>{x.quantity} · {x.by}</small></span></button><button onClick={()=>run('Bought',{},x.id)}><Check/>Bought</button></div>)}
+ {done.length>0&&<details><summary>Purchased · {done.length}</summary>{done.map(x=><div key={x.id} className="between supplyRow"><span>{x.item} · {x.quantity}<small>{x.completedBy} · {nice(stamp(x.bought!).slice(0,10))}</small></span><button onClick={()=>run('Restore supply',{},x.id)}><Undo2/>Restore</button></div>)}</details>}
+ <small>Marking an item bought leaves the till unchanged. Record the expense separately.</small></>
+}
+const methodName=(m:string)=>m==='Cash'?'Till cash':m==='Card'?'Company card':'Bank transfer (EFT)'
+export function ExpenseList({s,date,open,token}:{s:Diary,date:string,open?:Open,token?:string}){
+ const t=report(s,date),expenses=t.items.filter(e=>e.kind==='Expense').reverse()
+ return <div className="stack">
+ <div className="between"><h3>{date===day()?'Today’s expenses':'Expenses'} · {expenses.length}</h3><b>{money(t.costs)}</b></div>
+ {!expenses.length&&<p>No expenses recorded.</p>}
+ {expenses.map(e=>{
+  const amount=e.amount-t.items.filter(y=>y.linked===e.id).reduce((a,x)=>a+x.amount,0)
+  return <div className="expenseRow" key={e.id}>
+   <div className="between"><b>{e.reason}</b><strong>{money(amount)}</strong></div>
+   <small>{methodName(e.method)} · {e.category}</small><small>{e.by} · {stamp(e.at).slice(-5)}{e.updatedBy?' · Updated by '+e.updatedBy:''}</small>
+   {amount!==e.amount&&<small>{money(e.amount)} taken · {money(e.amount-amount)} returned</small>}
+   {open&&!t.closed&&date===day()?<button onClick={()=>open('Update expense',e.id)}><Camera/>{e.receipt?'Edit expense · Receipt saved':'Edit or add receipt'}<ChevronRight/></button>:token&&e.receipt?<Receipt entry={e} token={token}/>:<small>{e.receipt?'Receipt saved':'No receipt attached'}</small>}
+  </div>
+ })}
+ </div>
 }
 async function compress(file:File){
  const image=await createImageBitmap(file)
@@ -47,23 +81,21 @@ async function compress(file:File){
  if(jpeg.length>660000)throw Error('Please use a smaller photo.')
  return jpeg
 }
-export function Expense({run,s,item,open}:{run:Run,s:Diary,item?:Entry,open:Open}){
+export function Expense({run,s,item}:{run:Run,s:Diary,item?:Entry}){
  const [photo,setPhoto]=useState(''),[error,warn]=useState(''),[pending,wait]=useState(false)
  const till=report(s,day())
  const left=(x:Entry)=>x.amount-till.items.filter(y=>y.linked===x.id).reduce((a,b)=>a+b.amount,0)
- const recent=till.items.filter(x=>x.kind==='Expense').reverse()
+
  const [amount,set]=useState(item?String(left(item)/100):'')
  return <>
- {!item&&recent.length>0&&<details><summary>Update expense or add receipt · {recent.length}</summary>
- {recent.map(x=><button className="record" disabled={!!till.closed} key={x.id} onClick={()=>open('Update expense',x.id)}><span>{x.reason} · {money(left(x))}<small>{x.by} · {stamp(x.at).slice(-5)} · {x.method} {x.receipt?'· Receipt saved':''}</small></span></button>)}</details>}
  <form className="stack" onSubmit={e=>{e.preventDefault();void run(item?'Update expense':'Expense',{...fields(e.currentTarget),photo:photo.split(',')[1]||''},item?.id)}}>
  {item?<><p>{item.by} · {item.method} · {money(item.amount)} originally recorded</p>
  <label>Actual amount spent<input name="actual" required type="number" min="0" step=".01" readOnly={item.method!=='Cash'||item.settled} max={left(item)/100} value={amount} onChange={e=>set(e.target.value)}/></label>
  {item.method==='Cash'&&amount!==''&&left(item)>Math.round(+amount*100)&&<p className="notice">Return {money(left(item)-Math.round(+amount*100))} to the till before saving.</p>}
  </>:<><Rands label="Amount taken or spent"/>
  <label>Paid from<select name="method"><option value="Cash">Till cash</option><option value="Card">Company card</option><option value="EFT">Bank transfer (EFT)</option></select></label></>}
- <label>Reason<select name="category" required defaultValue={item?.category||''}><option value="" disabled hidden></option>{['Grooming supplies','Cleaning','Stationery','Equipment & repairs','Fuel & transport','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
- <label>What is it for?<input required name="reason" maxLength={140} defaultValue={item?.reason}/></label>
+ <label>Category<select name="category" required defaultValue={item?.category||''}><option value="" disabled hidden></option>{['Grooming supplies','Cleaning','Stationery','Equipment & repairs','Fuel & transport','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
+ <label>Reason<input required name="reason" maxLength={140} defaultValue={item?.reason}/></label>
  <label><span className="line"><Camera size={18}/>{item?.receipt?'Replace receipt photo':'Receipt photo (optional)'}</span>
  <input type="file" accept="image/*" onChange={async e=>{
  const f=e.target.files?.[0];setPhoto('');warn('');if(!f)return
@@ -85,7 +117,7 @@ function Receipt({entry,token}:{entry:Entry,token?:string}){
  if(data?.link)show(data.link);else set('Receipt could not be retrieved.')
  }}>View receipt</button>}{err}</>
 }
-export function Ledger({s,date,token}:{s:Diary,date:string,token?:string}){
+export function Ledger({s,date,token,open}:{s:Diary,date:string,token?:string,open?:Open}){
  const t=report(s,date)
  const rows=(entries:Entry[])=>entries.length?entries.map(e=><div key={e.id} className="entry"><div className="between"><b>{e.kind==='Return'?'Change returned':e.kind} {e.method}</b><strong>{money(e.amount)}</strong></div>
  <small>{stamp(e.at).slice(-5)} · {e.by} {s.visits.find(v=>v.id===e.visit)?.name} {e.category} {e.reason}</small>
@@ -98,9 +130,11 @@ export function Ledger({s,date,token}:{s:Diary,date:string,token?:string}){
  const refunds=list.filter(x=>x.kind==='Refund').reduce((n,e)=>n+e.amount,0)
  return <details key={m}><summary className="paymentLine"><span>{m} payments{refunds>0&&<small>After {money(refunds)} refunded</small>}</span><b>{money([t.cash,t.card,t.eft][i])}</b></summary>{rows(list)}</details>
  })}
- <Rows rows={[[ 'Cash taken out',t.returned-t.cashSpent],['Cash that should be in the till',t.expected]]}/>
- {t.digitalSpent>0&&<Rows rows={[[ 'Card & EFT expenses',t.digitalSpent]]}/>}
- {t.closed&&<div className="block"><Rows rows={[[ 'Closing float',t.closed.amount],['Difference',t.closed.amount-t.expected]]}/><p>Closed by {t.closed.by} · {stamp(t.closed.at).slice(-5)} {t.closed.reason}</p></div>}
+ <Rows rows={[[ 'Cash taken out',t.cashSpent-t.returned],['Cash that should be in the till',t.expected]]}/>
+ <details><summary className="paymentLine"><span>Expenses · {t.items.filter(e=>e.kind==='Expense').length}</span><b>{money(t.costs)}</b></summary>
+ <Rows rows={(['Cash','Card','EFT'] as const).map(m=>[methodName(m),t.items.filter(e=>e.kind==='Expense'&&e.method===m).reduce((n,e)=>n+e.amount,0)-(m==='Cash'?t.returned:0)])}/>
+ <ExpenseList s={s} date={date} token={token} open={open}/></details>
+ {t.closed&&<div className="block"><Rows rows={[[ 'Closing float',t.closed.amount],[t.closed.amount===t.expected?'Difference':t.closed.amount<t.expected?'Cash short':'Cash over',Math.abs(t.closed.amount-t.expected)]]}/><p>Closed by {t.closed.by} · {stamp(t.closed.at).slice(-5)} {t.closed.reason}</p></div>}
  <details><summary>All transactions · {t.items.length}</summary>{rows(t.items)}</details>
  </>
 }
@@ -113,7 +147,7 @@ export function Cash({s,page,open,run}:{s:Diary,page:string,open:Open,run:Run}){
  <button className="primary">{page==='Float'?'Open the day':'Record returned change'}</button></form>
  return <>
  <h3>{nice(day(),true)}</h3>
- <Ledger s={s} date={day()}/>
+ <Ledger s={s} date={day()} open={open}/>
  {!t.closed&&t.opening&&<>{taken.length>0&&<button onClick={()=>open('Return')}>Return change</button>}
  <form className="stack block" onSubmit={e=>{e.preventDefault();void run('Close',fields(e.currentTarget))}}>
  <Rands label="Closing float"/><label>Closing note (optional)<input name="reason" placeholder="Any difference is saved automatically"/></label>
@@ -128,9 +162,12 @@ export function Menu({s,edit,open}:{s:Diary,edit:boolean,open:Open}){
  <div className="cards">{s.services.filter(x=>edit||x.active).map(x=><button disabled={!edit} key={x.id} onClick={()=>open('Service',x.id)}><b>{x.name}</b><strong>{money(x.price)}</strong><small>{x.mins} min {x.active?'':' · hidden'}</small><small>{options(s).filter(y=>preset(s,x).includes(y.id)).map(y=>y.name).join(' · ')}</small></button>)}</div>
  {edit&&<button onClick={()=>open('Service')}>Add service</button>}
  <h3>Cut choices</h3><div className="block stack"><p><b>Summer cut</b> · Short body clip, feet and hygiene trim.</p><p><b>Trim & tidy</b> · Face, feet and hygiene trim. Keep the body length.</p></div>
- <h3>Individual services & extras</h3>
- <div className="cards">{options(s).filter(x=>edit||x.price!==null&&!x.name.startsWith('Blade')).map(x=><button disabled={!edit} key={x.id} onClick={()=>open('Option',x.id)}><span>{x.name}</span><strong>{x.price===null?'Check price':x.price===0?'Included':money(x.price)}</strong></button>)}</div>
- {edit&&<button onClick={()=>open('Option')}>Add option</button>}
+ <details><summary>Grooming sheet</summary><div className="stack">
+ <b>Trim & tidy</b><p>Body, feet, face, under tail, clean shave face and shave tummy.</p>
+ <b>Cut & finish</b><p>Scissor cut all over, puffy legs, typical breed groom, thin out or discuss cut.</p>
+ <b>Blade</b><p>#3, 3/4, #4, #5 or #7 (very short, shaved or summer cut).</p>
+ <b>Care</b><p>Wash & blow dry, brush, nails, glands, clean ears, dip and special shampoo.</p>
+ </div></details>
  </>
 }
 
@@ -149,54 +186,3 @@ export function TeamAdmin({token}:{token:string}){
  <label>Employee name<input name="name" required/></label><Pin/><button>Save or replace code</button></form>}
  <p>{msg}</p></>
 }
-function download(lines:(number|string)[][],name:string){
- const text=lines.map(row=>row.map(val=>{
- const safe=typeof val==='string'&&/^\s*[=+@-]/.test(val)?"'"+val:val
- return '"'+String(safe).replaceAll('"','""')+'"'
- }).join(',')).join('\r\n')
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}));a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
-}
-export function Month({s,run,token,open}:{s:Diary,run:Run,token:string,open:Open}){
- const [period,set]=useState(day().slice(0,7))
- const shifts=s.shifts.filter(x=>stamp(x.start).startsWith(period))
- const entries=s.entries.filter(x=>stamp(x.at).startsWith(period))
- const dates=[...new Set(entries.map(x=>stamp(x.at).slice(0,10)))].sort()
- const days=dates.map(d=>report(s,d))
- const closed=s.signed?.[period]
- const gross=days.reduce((a,d)=>a+d.received,0),spent=days.reduce((a,d)=>a+d.costs,0)
- const max=Math.max(1,...days.map(d=>d.received))
- const done=s.visits.filter(v=>v.left&&stamp(v.left).startsWith(period))
- const hrs=(st:typeof shifts[number])=>st.end?(Date.parse(st.end)-Date.parse(st.start))/3600000:0
- return <>
- <label>Month<input type="month" max={day().slice(0,7)} value={period} onChange={e=>set(e.target.value||day().slice(0,7))}/></label>
- <div className="block stack"><h2>{money(gross-spent)} net movement</h2><p>{money(gross)} received after refunds · {money(spent)} spent</p>
- <p>{done.length} dogs collected · {new Set(shifts.map(x=>x.staff)).size} people · {shifts.reduce((n,x)=>n+hrs(x),0).toFixed(1)} hours</p></div>
- <h3>Daily receipts</h3>
- <div className="bars">{days.map((d,i)=><div key={i} title={dates[i]+' · '+money(d.received)}><i style={{height:Math.max(3,d.received/max*70)+'px'}}/>{dates[i].slice(-2)}</div>)}</div>
- <h3>Daily cash-ups</h3>{dates.length===0&&<p>No transactions this month.</p>}
- {dates.map((d,i)=>{const item=days[i];return <details key={d}><summary>{nice(d)} · {money(item.received)} · {item.closed?item.closed.amount===item.expected?'Balanced':'Difference '+money(item.closed.amount-item.expected):'Open'}</summary><div className="stack"><Ledger s={s} date={d} token={token}/></div></details>})}
- <h3>Daily attendance</h3>
- {[...new Set(shifts.map(x=>stamp(x.start).slice(0,10)))].sort().reverse().map(d=>{
- const list=shifts.filter(x=>stamp(x.start).startsWith(d))
- const here=list.filter(x=>!x.end).length
- return <details key={d}><summary>{nice(d)} · {new Set(list.map(x=>x.staff)).size} staff · {here?here+' open':'All clocked out'}</summary>
- {list.map(x=><p key={x.id}>{x.name} · {stamp(x.start).slice(-5)} – {x.end?stamp(x.end).slice(-5):'Open'} · {x.reason} · {x.end?Math.round(hrs(x)*60)+' min':'Check finish time'}</p>)}</details>
- })}
- <h3>Hours by employee</h3>
- {[...new Set(shifts.map(x=>x.staff))].map(id=>{
- const rows=shifts.filter(x=>x.staff===id)
- return <details key={id}><summary>{rows[0].name} · {new Set(rows.map(x=>stamp(x.start).slice(0,10))).size} days · {rows.reduce((n,x)=>n+hrs(x),0).toFixed(1)} h</summary>
- {rows.map(x=><button className="record" disabled={!!closed} key={x.id} onClick={()=>open('Correct shift',x.id)}>{stamp(x.start).replace('T',' ')} – {x.end?stamp(x.end).replace('T',' '):'On shift'} · {x.reason||''}</button>)}</details>
- })}
- <small>Hours use completed shifts and the month each shift began.</small>
- <details><summary>Expenses & receipts</summary>{entries.filter(e=>['Expense','Return'].includes(e.kind)).map(e=><div key={e.id}><b>{e.kind} · {money(e.amount)} · {e.method}</b><p>{stamp(e.at).replace('T',' ')} · {e.by} · {e.category} {e.reason}</p><Receipt entry={e} token={token}/></div>)}</details>
- <details><summary>Activity log</summary>
- <button onClick={()=>download([['Time','Employee','Employee ID','Action','Details','Note','Record'],...s.events.filter(x=>stamp(x.at).startsWith(period)).map(x=>[stamp(x.at),x.by,x.staff||'',x.action,x.details||'',x.reason,x.id])],period+'-activity')}><Download/>Activity CSV</button>{s.events.filter(x=>stamp(x.at).startsWith(period)).reverse().map((x,i)=><p key={i}>{stamp(x.at).replace('T',' ')} · {x.by} · {x.action} {x.details} {x.reason}</p>)}</details>
- <div className="two"><button onClick={()=>download([['Time','Type','Method','Rand','By','Category','Note','Entry','Related entry','Visit'],...entries.map(x=>[stamp(x.at),x.kind,x.method,x.amount/100,x.by,x.category||'',x.reason,x.id,x.linked||'',x.visit])],period+'-entries')}><Download/>Money CSV</button>
- <button onClick={()=>download([['Employee','In','Out','Hours','Reason'],...shifts.map(x=>[x.name,stamp(x.start),x.end?stamp(x.end):'',+hrs(x).toFixed(2),x.reason||''])],period+'-shifts')}><Download/>Staff CSV</button></div>
- {closed?<form className="stack" onSubmit={e=>{e.preventDefault();void run('Reopen month',{month:period,...fields(e.currentTarget)})}}><b>Signed off by {closed.by} · {stamp(closed.at)}</b><label>Reason to reopen<input name="reason" required/></label><button><LockKeyhole/>Reopen month</button></form>:period<day().slice(0,7)?<button className="primary" onClick={()=>run('Review month',{month:period})}><Check/>Sign off {period}</button>:<p>Entries are saved as they happen. Sign-off opens next month and can be done later.</p>}
- </>
-}
-
-

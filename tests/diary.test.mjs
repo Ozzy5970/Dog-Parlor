@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apply,day,at,uid,report,total,staffView,slots,holds,active,cents,changes } from '../supabase/functions/_shared/diary.ts'
+import { apply,day,at,uid,report,total,staffView,slots,holds,active,cents,changes,monthly } from '../supabase/functions/_shared/diary.ts'
 
 const owner={role:'owner',name:'Owner',id:'a'},staff={role:'staff',name:'Groomer',id:'b'},guest={role:'public',name:'Web',id:''}
 const date='2026-12-14',now=at(date,'07:30')
@@ -180,11 +180,12 @@ test('Closing saves the actual shortage, blocks new trades and permits the final
  assert.ok(ended.shifts[0].end)
  assert.throws(()=>punch(ended),/closed/)
 })
-test('Temporary pause expires and leaves manual booking available',()=>{
- const paused=run(opened,'Pause',{minutes:'60'},staff)
+test('Staff pause lasts until explicitly resumed and leaves manual booking available',()=>{
+ const paused=run(opened,'Pause',{state:'pause'},staff)
  assert.deepEqual(slots(paused,date,[90],true,now),[])
  assert.ok(slots(paused,date,[90],false,now).length)
- assert.ok(slots(paused,date,[90],true,now+3600000).length)
+ assert.deepEqual(slots(paused,date,[90],true,now+7200000),[])
+ assert.ok(slots(run(paused,'Pause',{state:'resume'},staff),date,[90],true,now+7200000).length)
 })
 test('Only an owner can sign a finished, reconciled month and reopen it with a reason',()=>{
  const f={month:'2026-12'},later=at('2027-01-02','10:00')
@@ -236,15 +237,15 @@ test('Settling a shopping trip records exactly one return with a preserved origi
  assert.throws(()=>run(settled,'Update expense',{...details,actual:'30'},staff,now,id))
  assert.equal(report(run(settled,'Update expense',details,staff,now,id),date).expected,23500)
 })
-test('A size package charges once for included work and each distinct paid extra',()=>{
+test('The service fee covers the whole groom and stale individual extras are rejected',()=>{
  const shop={...base,services:[{...base.services[0],name:'Large dog full groom',size:'Large'}],options:[
  {id:'n',name:'Nails',price:8000},{id:'b',name:'Body clip',price:10000},{id:'e',name:'Clean ears',price:4000},{id:'t',name:'Teeth brushing',price:5000}]}
- const choice={...dog,cut:'Summer cut',extras:'b,n,e,t,e'}
- const order=book(shop,false,{...f,estimate:'44000'},[choice])
- assert.equal(order.visits[0].price,44000)
+ const choice={...dog,cut:'Summer cut'}
+ const order=book(shop,false,{...f,estimate:'35000'},[choice])
+ assert.equal(order.visits[0].price,35000)
  assert.equal(order.visits[0].breakdown.find(x=>x.name==='Body clip').amount,0)
- assert.throws(()=>book(shop,true,f,[choice]))
- assert.throws(()=>book(shop,false,{...f,estimate:'35000'},[choice]))
+ assert.throws(()=>book(shop,true,f,[{...choice,extras:'n,e'}]))
+ assert.throws(()=>book(shop,false,{...f,estimate:'44000'},[choice]))
  assert.equal(book(shop,true,f,[{...dog,cut:'Summer cut'}]).visits[0].price,35000)
 })
 test('Immediate clock-out remains visible and staff cannot mutate records after leaving',()=>{
@@ -255,3 +256,63 @@ test('Immediate clock-out remains visible and staff cannot mutate records after 
  assert.equal(punch(ended).shifts.length,2)
 })
 
+
+test('Shared shopping list changes never post a purchase or leak to public data',()=>{
+ const added=run(opened,'Add supply',{quantity:'2 bottles',item:'Shampoo'},staff)
+ const id=added.supplies[0].id
+ assert.throws(()=>run(added,'Add supply',{quantity:'1',item:'shampoo'},staff))
+ const edited=run(added,'Edit supply',{quantity:'3 bottles',item:'Shampoo'},staff,now,id)
+ const bought=run(edited,'Bought',{},staff,now,id)
+ assert.equal(bought.supplies[0].completedBy,staff.name)
+ assert.equal(bought.entries.length,opened.entries.length)
+ assert.equal(staffView(bought,guest).supplies,undefined)
+ assert.equal(run(bought,'Restore supply',{},staff,now,id).supplies[0].bought,undefined)
+})
+test('Worksheet captures actual work, coat and handling separately from customer preferences',()=>{
+ const order=book(base,true,f,[{...dog,cut:'Trim & tidy',callback:'yes',behaviour:'Nervous',coatReport:'Some knots'}])
+ const visit=run(run(order,'Accept'),'Arrive',{checked:'yes'})
+ const current=run(visit,'Ready',{...done,temper:'Caution',coat:'Matted',finish_blade:'Blade #7',clipFinish:'Shaved',finish_n:'Nails'})
+ assert.equal(current.visits[0].callback,'yes')
+ assert.equal(current.visits[0].behaviour,'Nervous')
+ assert.equal(current.visits[0].temper,'Caution')
+ assert.equal(current.visits[0].price,35000)
+ assert.deepEqual(current.visits[0].workItems,['Blade #7','Nails','Shaved'])
+})
+test('Management totals reconcile with the till, ignore float and count finished shifts only',()=>{
+ const taken=run(opened,'Expense',expense,staff)
+ const returned=run(taken,'Return',{amount:'25'},staff,now,taken.entries.at(-1).id)
+ const charges=run(run(book(returned),'Payment',pay,staff),'Refund',{amount:'25',reason:'Correction',method:'Card'})
+ const ongoing=monthly(charges,'2026-12')
+ assert.equal(ongoing.received,32500)
+ assert.equal(ongoing.spent,7500)
+ assert.equal(ongoing.team[0].minutes,0)
+ assert.equal(ongoing.days[0].expected,22500)
+ const counted=run(charges,'Close',{amount:'220'},staff)
+ const end=run(counted,'Clock',out,staff,now+3600000)
+ const fields={month:'2026-12',hours:'160'}
+ assert.throws(()=>run(end,'Plan hours',fields,staff,now,staff.id))
+ const plan=run(end,'Plan hours',fields,owner,now,staff.id)
+ const overview=monthly(plan,fields.month)
+ assert.equal(overview.days[0].difference,-500)
+ assert.equal(overview.team[0].minutes,60)
+ assert.equal(overview.team[0].planned,9600)
+ assert.equal(staffView(plan,staff).planned,undefined)
+})
+test('Wash and dry includes brushing at the package price',()=>{
+ const wash={...base,services:[{...base.services[0],name:'Wash & blow dry'}]}
+ const visit=book(wash,true,f,[{...dog,cut:'No cut'}]).visits[0]
+ assert.deepEqual(visit.breakdown.slice(1),[{name:'Wash & blow dry',amount:0},{name:'Brush',amount:0}])
+ assert.equal(visit.price,35000)
+})
+test('Owners can restore a missed shift with a reason, without overlap or changing a signed month',()=>{
+ const missed={start:'2026-12-10T08:00',end:'2026-12-10T16:00',month:'2026-12',reason:'Missed both punches'}
+ const add=(s,fields=missed,a=owner)=>run(s,'Add missed shift',fields,a,now,staff.id)
+ assert.throws(()=>add(opened,missed,staff),/owner/)
+ assert.throws(()=>add(opened,{...missed,reason:''}),/reason/)
+ assert.throws(()=>add(opened,{...missed,month:'2026-11'}),/month/)
+ assert.throws(()=>add({...opened,signed:{'2026-12':{by:owner.name}}}),/Reopen/)
+ const restored=add(opened)
+ assert.throws(()=>add(restored),/overlapping/)
+ assert.equal(monthly(restored,missed.month).team[0].minutes,480)
+ assert.match(restored.shifts.at(-1).reason,/Owner.*Missed both/)
+})

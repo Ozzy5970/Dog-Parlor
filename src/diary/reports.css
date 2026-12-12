@@ -1,0 +1,105 @@
+.gp.reports{background:#f6f6f2;font-variant-numeric:tabular-nums;padding-bottom:36px}
+.gp .reportWrap{width:min(1230px,94%);margin:auto}
+.gp .reportNav{height:74px}
+.gp .reportNav img{width:77px;height:60px;object-fit:contain;margin-right:7px}
+.gp .reportNav b{font-size:18px}
+.gp .demoTag{font-size:13px;color:#59584e;padding:7px 12px;background:#f5f3ec;border-radius:22px;font-weight:650}
+.gp .reportTitle{padding:26px 0 22px;flex-wrap:wrap}
+.gp .monthChoice,.gp .monthChoice label{display:flex;align-items:center;justify-content:center}
+.gp .monthChoice{border:1px solid var(--line);border-radius:13px;background:white;padding:1px}
+.gp .monthChoice button{padding:6px 12px;border:0}
+.gp .monthChoice label{position:relative;min-width:155px;cursor:pointer}
+.gp .monthChoice input{opacity:0;position:absolute;inset:0;cursor:pointer}
+.gp .monthChoice:focus-within{outline:2px solid #1d785a}
+.gp .totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.gp .totals>*,.gp .reportCard{border-radius:19px;border:1px solid #e7e7e1;box-shadow:0 2px 3px #23382204;background:white;padding:22px}
+.gp .totals>*{display:flex;flex-direction:column;gap:3px;align-items:stretch;justify-content:flex-start;text-align:left;line-height:1.4;color:#222f31}
+.gp .totals>button:hover{filter:brightness(.97);border-color:#b3bbbb}
+.gp .totals .mint,.gp .tone0{background:#def2e9;color:#124e40}
+.gp .totals .peach,.gp .tone1{background:#fce9dc;color:#803c22}
+.gp .totals .sky,.gp .tone2{background:#e0edfc;color:#254976}
+.gp .totals .lilac,.gp .tone3{background:#ece5fb;color:#523878}
+.gp .tone4{background:#f8eccc;color:#69490d}
+.gp .totals>*>div,.gp .totals small{display:flex;align-items:center;justify-content:space-between;font-weight:650;font-size:16px;gap:2px}
+.gp .totals strong{font-size:clamp(23px,2.4vw,33px);letter-spacing:-.045em;font-weight:780}
+.gp .totals small{color:inherit;font-size:14px;font-weight:500;margin:0}
+.gp .totals small svg{height:16px}
+.gp button.attention{background:#fff4dc;color:#784311;border:1px solid #eddcbb;width:100%;margin-top:16px;gap:10px;text-align:left}
+.gp .attention span{flex:1}
+.gp .reportGrid{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;margin:18px 0}
+.gp .reportCard{padding:22px 24px;min-width:0}
+.gp .reportCard h2{font:760 22px/1.25 'Plus Jakarta Sans',Arial,sans-serif;letter-spacing:-.04em}
+.gp .compare .line{gap:5px}
+.gp .compare .line button{padding:6px 10px;min-height:40px}
+.gp .segments{display:flex;gap:6px;margin-top:13px}
+.gp .segments button{font-size:14px;min-height:39px;padding:7px 13px;border:none;background:#f4f4f1;color:#5d6261}
+.gp .segments button[aria-pressed=true],.gp .openDaily{background:#216952;color:white;border-color:#216952}
+.gp .openDaily:hover{background:#154e3c;color:white}
+.gp .plot{display:flex;gap:4px;height:206px;margin-top:13px;align-items:stretch;background:repeating-linear-gradient(to top,transparent 0 39px,#eeefee 39px 40px);background-position:0 9px}
+.gp .plot button{flex:1;max-width:110px;min-width:0;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;background:transparent;border:none;padding:3px 0;font-size:13px}
+.gp .plot button:hover{background:#f0f6f359}
+.gp .plot button i{width:65%;max-width:52px;background:#aad9c8;border-radius:8px 8px 2px 2px;transition:height .3s}
+.gp .plot button[aria-pressed=true] i{background:#21785d}
+.gp .plot.dogs button i{background:#cdb8f2}
+.gp .plot.dogs button[aria-pressed=true] i{background:#7755ae}
+.gp .plot.costs button i{background:#f6c5aa}
+.gp .plot.costs button[aria-pressed=true] i{background:#ba603e}
+.gp .plot button span{color:#606b68;font-size:13px;white-space:nowrap}
+.gp .plot button b{font-size:clamp(11px,1vw,14px);letter-spacing:-.025em}
+.gp .comparison{display:flex;flex-direction:column;gap:4px}
+.gp .compareRow{display:grid;grid-template-columns:.86fr 1fr 1fr;gap:7px;align-items:center;min-height:40px;border-bottom:1px solid #ededeb;font-size:15px}
+.gp .compareRow>*:not(:first-child){text-align:right}
+.gp .compareRow>b{color:#155842}
+.gp .compareRow.pickers{margin-top:11px;padding:0 0 10px;border:0}
+.gp .pickers select{font:650 14px/1.4 Arial,sans-serif;padding:8px 21px 8px 4px;background-position:right 7px center;min-height:42px;background-size:10px}
+.gp .openDaily{margin-top:auto;width:100%}
+.gp .teamMeta{font-size:15px;color:#545b60;font-weight:600}
+.gp .staffLine{display:grid;grid-template-columns:2fr .75fr 1.05fr 1.1fr 25px;align-items:center;text-align:left;gap:12px;border:none;border-top:1px solid #ececea;border-radius:0;width:100%;padding:14px 4px;font-size:16px}
+.gp .colTitles{font-size:14px;color:#656975;font-weight:650;margin-top:16px;border:none}
+.gp .personName{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
+.gp .avatar{display:grid;place-items:center;flex:none;font:750 14px/1.2 Arial,sans-serif;width:43px;height:43px;border-radius:50%}
+.gp .personName small{font-size:13px;color:#965219;margin:3px 0 0}
+.gp .planBar>span{display:block;height:6px;width:min(150px,95%);background:#efefec;border-radius:10px;margin-top:6px}
+.gp .planBar i{display:block;background:#469578;height:100%;border-radius:10px}
+.gp .shiftRow{border-bottom:1px solid #e3e6e1;padding:4px 0 12px}
+.gp .shiftRow button{min-height:42px;padding:8px 10px}
+.gp .endReport{display:flex;align-items:center;justify-content:space-between;margin:23px 0;color:#5c605d;gap:12px}
+.gp .reportPanel img{max-height:480px;object-fit:contain;width:100%}
+@media(max-width:1100px){
+.gp .reportGrid{grid-template-columns:1.2fr 1fr;gap:12px}
+.gp .totals{gap:10px}
+.gp .totals>*,.gp .reportCard{padding:17px}
+.gp .reportCard h2{font-size:20px}
+.gp .totals small{font-size:13px}
+.gp .compareRow{font-size:14px;grid-template-columns:.77fr 1fr 1fr}
+.gp .compareRow select{font-size:13px}
+}
+@media(max-width:900px){
+.gp .reportGrid{grid-template-columns:1fr}
+.gp .totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gp .totals strong{font-size:28px}
+.gp .plot button b{font-size:14px}
+.gp .staffLine{font-size:14px}
+.gp .peopleTable>.between{flex-wrap:wrap}
+.gp .comparison button{margin-top:10px}
+}
+@media(max-width:580px){
+.gp .totals>*{padding:14px}
+.gp .totals>*>div{font-size:14px}
+.gp .totals strong{font-size:23px}
+.gp .reportTitle{gap:15px}
+.gp .reportCard{padding:14px}
+.gp .plot{gap:0}
+.gp .plot button b,.gp .plot button span{font-size:10px;letter-spacing:-.045em}
+.gp .plot button b{white-space:normal;word-break:normal}
+.gp .compareRow{font-size:13px}
+.gp .staffLine{grid-template-columns:1.4fr .6fr 1fr 1fr 14px;gap:5px;font-size:12px}
+.gp .colTitles{align-items:end}
+.gp .personName{gap:4px}
+.gp .personName .avatar{display:none}
+.gp .reportNav img{width:49px}
+.gp .reportNav b{font-size:15px}
+.gp .demoTag{font-size:11px}
+.gp .segments button{flex:1;font-size:13px}
+.gp .endReport{font-size:14px}
+}
