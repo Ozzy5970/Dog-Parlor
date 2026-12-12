@@ -9,9 +9,10 @@ export type Visit=Dog & {
  created:string,arrival?:string,left?:string,alerted?:string,done?:string,groomer?:string,products?:string,
  coat?:string,temper?:string,reason?:string,collector?:string,driver?:string,legacy?:boolean,checked?:boolean,reviewed?:string
 }
-export type Entry={id:string,visit:string,kind:'Payment'|'Refund'|'Extra'|'Discount'|'Expense'|'Float'|'Close'|'Reopen',amount:number,method:string,reason:string,by:string,at:string}
-export type Shift={id:string,staff:string,name:string,start:string,end?:string}
-export type Diary={rev:number,services:Service[],visits:Visit[],entries:Entry[],shifts:Shift[],limit:number,notice:number,interval:number,advance:number,paused:boolean,wa:string,
+export type Option={id:string,name:string,price:number|null}
+export type Entry={linked?:string,receipt?:string,category?:string,staff?:string,id:string,visit:string,kind:'Payment'|'Refund'|'Extra'|'Discount'|'Expense'|'Return'|'Float'|'Close'|'Reopen',amount:number,method:string,reason:string,by:string,at:string}
+export type Shift={id:string,staff:string,name:string,start:string,end?:string,reason?:string}
+export type Diary={pauseUntil?:string,options?:Option[],signed?:Record<string,{by:string,at:string}>,onDuty?:number,requiresOpening?:boolean,rev:number,services:Service[],visits:Visit[],entries:Entry[],shifts:Shift[],limit:number,notice:number,interval:number,advance:number,paused:boolean,wa:string,
  contact?:{address:string,phone:string,email:string},hours:Record<string,string[]>,blocks:{from:string,to:string}[],
  events:{at:string,by:string,action:string,id:string,reason:string}[]}
 export type Fields=Record<string,string>
@@ -22,7 +23,7 @@ export const day=(ms=Date.now())=>local(ms).slice(0,10)
 export const at=(d:string,t='00:00')=>Date.parse(d+'T'+t+':00+02:00')
 export const plus=(d:string,n:number)=>day(at(d)+n*86400000)
 export const stamp=(iso:string)=>local(Date.parse(iso))
-export const money=(c:number)=>'R'+(c/100).toLocaleString('en-ZA',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})
+export const money=(c:number)=>'R'+((c===0?0:c)/100).toLocaleString('en-ZA',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})
 export const tel=(v:string)=>v.replace(/\D/g,'').replace(/^0/,'27')
 export const active=(v:Visit)=>['Ready','Here','With driver'].includes(v.status)
 export const holds=(v:Visit,now:number)=>v.status==='Request'&&(v.legacy||Date.parse(v.created)+86400000>now)&&at(v.date,v.time)>now
@@ -43,21 +44,28 @@ export function familyBalances(s:Diary,v:Visit){
  return s.visits.filter(x=>x.group===v.group&&x.date===v.date&&tel(x.phone)===tel(v.phone)&&
  !x.legacy&&['Booked','Here','Ready','With driver','Collected'].includes(x.status)&&total(s,x).due>0)
 }
+export const pausedNow=(s:Diary,now=Date.now())=>s.paused&&(!s.pauseUntil||Date.parse(s.pauseUntil)>now)
+export function options(s:Diary):Option[]{
+ return s.options??['Trim & tidy','Body trim','Trim feet','Trim face','Clean under tail','Clean shave face','Shave tummy','Scissor cut all over','Blade #3','Blade 3/4','Blade #4','Blade #5','Blade #7','Summer cut','Puffy legs','Breed groom','Thin out','Wash & blow dry','Brush','Dip','Special shampoo','Nails','Glands','Clean ears','Discuss cut'].map((name,i)=>({name,id:'opt'+i,price:null}))
+}
 export function report(s:Diary,date:string){
  const items=s.entries.filter(e=>stamp(e.at).startsWith(date))
  const net=(m:string)=>items.filter(e=>e.method===m).reduce((a,b)=>a+(b.kind==='Payment'?b.amount:b.kind==='Refund'?-b.amount:0),0)
  const expense=items.filter(e=>e.kind==='Expense')
  const cash=net('Cash'),card=net('Card'),eft=net('EFT'),opening=items.find(e=>e.kind==='Float')
- const costs=expense.reduce((a,b)=>a+b.amount,0)
- const expected=(opening?.amount||0)+cash-expense.filter(e=>e.method==='Cash').reduce((a,b)=>a+b.amount,0)
+ const returned=items.filter(e=>e.kind==='Return').reduce((n,e)=>n+e.amount,0)
+ const costs=expense.reduce((a,b)=>a+b.amount,0)-returned
+ const cashSpent=expense.filter(e=>e.method==='Cash').reduce((a,b)=>a+b.amount,0)
+ const digitalSpent=costs-cashSpent+returned
+ const expected=(opening?.amount||0)+cash-cashSpent+returned
  const last=items.filter(e=>['Close','Reopen'].includes(e.kind)).at(-1)
- return {items,cash,card,eft,costs,expected,opening,received:cash+card+eft,closed:last?.kind==='Close'?last:null}
+ return {items,returned,cashSpent,digitalSpent,cash,card,eft,costs,expected,opening,received:cash+card+eft,closed:last?.kind==='Close'?last:null}
 }
 export function fits(s:Diary,date:string,time:string,lengths:number[],web:boolean,now:number,skip:string[]=[]) {
  const t=at(date,time),end=t+Math.max(...lengths)*60000
  const hours=s.hours[new Date(date+'T12:00Z').getUTCDay()]
  if(!hours||!Number.isFinite(end)||local(t)!==date+'T'+time||t<at(date,hours[0])||end>at(date,hours[1])||date<day(now)||date>plus(day(now),s.advance))return false
- if(web&&(s.paused||t<now+s.notice*60000||(t-at(date,hours[0]))%(s.interval*60000)!==0))return false
+ if(web&&(pausedNow(s,now)||t<now+s.notice*60000||(t-at(date,hours[0]))%(s.interval*60000)!==0))return false
  if(s.blocks.some(b=>Date.parse(b.from)<end&&Date.parse(b.to)>t))return false
  const edges:number[][]=[]
  function span(a:number,b:number){if(a<end&&b>t)edges.push([Math.max(t,a),1],[b,-1])}
@@ -99,6 +107,17 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
  const till=report(s,today)
  const requireOwner=()=>demand(owner,'Only the owner can approve this.')
  const why=()=>demand(reason,'Please record a reason.')
+ const month=today.slice(0,7)
+ const shift=s.shifts.find(x=>!x.end&&x.staff===a.id)
+ const working=s.shifts.some(x=>!x.end&&stamp(x.start).startsWith(today))
+ if(s.requiresOpening&&!web){
+  if(op==='Float')demand(shift&&stamp(shift.start).startsWith(today),'Clock in before opening the till.')
+  if(['Expense','Return','Close','Pause'].includes(op))demand(shift&&stamp(shift.start).startsWith(today),'Use the code of a clocked-in employee.')
+  if(['Arrive','Payment','Collect','Pay family','Expense','Return','Close','Refund','Dispatch'].includes(op)){
+   demand(working&&till.opening,'Clock in and count the opening float first.')
+   demand(!till.closed,'The till is closed. Ask the owner to reopen it.')
+  }
+ }
  const space='That time is unavailable. Choose a different time or day.'
  const findService=(code:string)=>{const x=s.services.find(k=>k.id===code&&k.active);demand(x,'Choose an available service.');return x}
  function checkCare(d:Visit){if(!d.checked){demand(f.checked==='yes','Confirm the care instructions first.');d.checked=true}}
@@ -131,8 +150,14 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   }
  }else if(op==='Clock'){
   const open=s.shifts.find(x=>x.staff===a.id&&!x.end)
+  if(!open&&s.requiresOpening)demand(!till.closed,'Today is closed. Ask the owner to reopen the till.')
   demand((f.direction==='out')===!!open,'Check the current clock status.')
-  if(open)open.end=iso
+  if(open){
+   if(s.requiresOpening&&till.opening&&!till.closed&&s.shifts.filter(x=>!x.end).length===1)demand(false,'Cash up before the last person clocks out.')
+   if(s.requiresOpening)why()
+   demand(!s.signed?.[stamp(open.start).slice(0,7)],'Reopen that month first.')
+   open.end=iso;open.reason=reason||'End of shift'
+  }
   else s.shifts.push({id:c.key,name:a.name,staff:a.id,start:iso})
  }else if(op==='Correct shift'){
   requireOwner();why()
@@ -140,11 +165,44 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   demand(shift,'Shift missing.')
   const start=Date.parse(f.start+':00+02:00'),end=Date.parse(f.end+':00+02:00')
   demand(start<end&&end<=now&&!s.shifts.some(x=>x.staff===shift.staff&&x!==shift&&Date.parse(x.start)<end&&(!x.end||Date.parse(x.end)>start)),'Check the times and other shifts.')
+  demand(!s.signed?.[stamp(shift.start).slice(0,7)]&&!s.signed?.[day(start).slice(0,7)],'Reopen the affected month first.')
   Object.assign(shift,{start:new Date(start).toISOString(),end:new Date(end).toISOString()})
+ }else if(op==='Review month'||op==='Reopen month'){
+  requireOwner()
+  const m=f.month
+  demand(/^\d{4}-(0[1-9]|1[012])$/.test(m)&&m<month,'Only finished months can be signed off.')
+  s.signed??={}
+  if(op==='Review month'){
+   demand(!s.signed[m],'Already reviewed.')
+   const days=new Set(s.entries.map(e=>stamp(e.at).slice(0,10)).filter(d=>d.startsWith(m)))
+   demand(days.size&&[...days].every(d=>report(s,d).closed),'Each trading day must have a cash-up.')
+   demand(!s.shifts.some(x=>stamp(x.start).startsWith(m)&&!x.end),'Resolve unfinished shifts first.')
+   s.signed[m]={at:iso,by:a.name}
+  }else{why();demand(s.signed[m],'Month is open.');delete s.signed[m]}
+ }else if(op==='Pause'){
+  const minutes=Number(f.minutes)
+  demand([0,60,120,-1].includes(minutes),'Choose a pause length.')
+  s.paused=minutes!==0
+  s.pauseUntil=minutes===-1?new Date(at(plus(today,1))).toISOString():minutes?new Date(now+minutes*60000).toISOString():undefined
+ }else if(op==='Option'){
+  requireOwner()
+  const items=options(s)
+  const entry=items.find(x=>x.id===id)
+  demand(f.name?.trim()&&f.name.length<65,'Give the option a short name.')
+  const item={name:f.name.trim(),price:f.price?cents(f.price):null}
+  if(entry)Object.assign(entry,item)
+  else items.push({id:uid(),...item})
+  s.options=items
  }else if(op==='Settings'){
   requireOwner()
   demand(/^([1-9]|[1-4]\d|50)$/.test(f.limit)&&Number(f.limit)>=s.visits.filter(active).length,'Check the capacity against dogs present.')
-  s.limit=Number(f.limit);s.paused=f.paused==='yes'
+  s.limit=Number(f.limit)
+  if(f.paused!==undefined){s.paused=f.paused==='yes';delete s.pauseUntil}
+  for(const field of ['interval','notice','advance'] as const)if(f[field]){
+   const n=Number(f[field])
+   demand(Number.isInteger(n)&&n>=(field==='notice'?30:field==='interval'?5:1)&&n<=(field==='advance'?365:field==='interval'?120:1440),'Check booking intervals and notice.')
+   s[field]=n
+  }
  }else if(op==='Pay family'){
   demand(v&&!till.closed,'Verify the group and open till.')
   const family=familyBalances(s,v)
@@ -170,17 +228,24 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   const update={price:cents(f.price),mins:+f.mins,name:f.name.trim(),active:f.active==='yes',size:f.size}
   if(service)Object.assign(service,update)
   else s.services.push({id:uid(),...update})
- }else if(['Payment','Refund','Extra','Discount','Expense','Float','Close','Reopen'].includes(op)){
+ }else if(['Payment','Refund','Extra','Discount','Expense','Return','Float','Close','Reopen'].includes(op)){
   if(['Refund','Extra','Discount','Reopen'].includes(op))requireOwner()
-  const amount=op==='Reopen'?0:cents(f.amount),method=f.method||''
+  const amount=op==='Reopen'?0:cents(f.amount),method=op==='Return'?'Cash':f.method||''
   demand(!till.closed||op==='Reopen','The till is closed. Ask the owner to reopen it.')
   if(['Payment','Refund','Expense'].includes(op))demand(['Cash','Card','EFT'].includes(method),'Select a payment method.')
   if(['Refund','Extra','Discount','Expense','Reopen'].includes(op))why()
   if(!['Float','Close','Reopen'].includes(op))demand(amount>0,'Enter an amount greater than zero.')
+  if(op==='Return'){
+   const out=till.items.find(e=>e.kind==='Expense'&&e.method==='Cash'&&e.id===id)
+   demand(out,'Select today’s cash withdrawal.')
+   const already=till.items.filter(e=>e.kind==='Return'&&e.linked===id).reduce((n,x)=>n+x.amount,0)
+   demand(amount<=out.amount-already,'Change exceeds the cash taken.')
+  }
+  if(op==='Expense'&&s.requiresOpening)demand(f.category&&f.verified==='yes','Choose a category and verify the expense.')
   if(op==='Float')demand(!till.opening,'Opening float already recorded.')
   if(op==='Reopen')demand(till.closed,'Till is open.')
-  if(op==='Close'){demand(till.opening,'Record the opening float first.');if(amount!==till.expected)why()}
-  if(!['Expense','Float','Close','Reopen'].includes(op)){
+  if(op==='Close'){demand(till.opening,'Record the opening float first.');if(s.requiresOpening)demand(!s.visits.some(active),'Finish handovers before cash-up.');if(amount!==till.expected&&!s.requiresOpening)why()}
+  if(!['Expense','Return','Float','Close','Reopen'].includes(op)){
    demand(v&&!v.legacy&&v.status!=='Request','Check the booking and agreed price.')
    const {price,paid,due}=total(s,v)
    demand(op==='Refund'||!['Cancelled','No show','Expired'].includes(v.status),'This visit is closed.')
@@ -188,7 +253,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    if(op==='Payment')demand(amount<=due,'Payment exceeds the outstanding balance.')
    if(op==='Discount')demand(amount<=price,'Discount exceeds the charge.')
   }
-  s.entries.push({id:c.key,visit:['Expense','Float','Close','Reopen'].includes(op)?'':id,kind:op as Entry['kind'],amount,method,reason,at:iso,by:a.name})
+  s.entries.push({id:c.key,staff:a.id,category:op==='Expense'?f.category:undefined,receipt:op==='Expense'?f.receipt:undefined,linked:op==='Return'?id:undefined,visit:['Expense','Return','Float','Close','Reopen'].includes(op)?'':id,kind:op as Entry['kind'],amount,method,reason,at:iso,by:a.name})
  }else{
   demand(v,'Visit missing. Refresh the diary.')
   if(op==='Accept'){
@@ -245,17 +310,17 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   }else throw Error('Unknown action.')
  }
  s.rev++
- s.events.push({action:op,id:id||c.key,by:a.name,at:iso,reason})
+ s.events.push({action:op,id:id||f.month||c.key,by:a.name,at:iso,reason})
  return s
 }
 export function publicView(s:Diary){
  const {contact,rev,notice,interval,advance,wa,hours,paused}=s
- return {contact,rev,notice,interval,advance,wa,hours,paused,services:s.services.filter(x=>x.active),limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
+ return {pauseUntil:s.pauseUntil,contact,rev,notice,interval,advance,wa,hours,paused,services:s.services.filter(x=>x.active),limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
 }
 export function staffView(s:Diary,a:Actor,now=Date.now()):Diary{
  if(a.role==='owner')return s
  if(a.role==='public')return publicView(s)
- return {...s,events:[],shifts:s.shifts.filter(x=>x.staff===a.id),
+ return {...s,signed:undefined,onDuty:s.shifts.filter(x=>!x.end).length,events:[],shifts:s.shifts.filter(x=>!x.end),
  entries:s.entries.filter(x=>x.visit||stamp(x.at).startsWith(day(now)))}
 }
 export function changes(old:Diary,next:Diary){

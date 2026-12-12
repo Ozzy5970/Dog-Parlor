@@ -7,7 +7,7 @@ import {demo} from './sample'
 import {supabase} from '../lib/supabase'
 export type Save=(c:Command,token?:string)=>Promise<boolean>
 import {fields,nice} from './format'
-const cuts=['Discuss with groomer','Same as last time','Summer cut','Trim & tidy','Breed style','Scissor cut','Wash & brush','No cut']
+const cuts=['Discuss with groomer','Same as last time','Summer cut','Trim & tidy','Breed style','Scissor cut','Wash & brush','No cut','Custom cut']
 export function Times({s,web=false,date,setDate,ids,move}:{s:Diary,web?:boolean,date:string,setDate:(d:string)=>void,ids:string[],move?:Visit}){
  const [times,setTimes]=useState<string[]>([]),[problem,problemSet]=useState(''),[waiting,wait]=useState(true)
  const idList=ids.join(',')
@@ -75,8 +75,8 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  <div className="two"><label>Size<select value={dog.size} onChange={e=>update(i,{size:e.target.value,service:''})}>{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
  <label>Service<select required value={dog.service} onChange={e=>update(i,{service:e.target.value})}><option value="">Choose service</option>
  {s.services.filter(x=>x.active&&['','All',dog.size].includes(x.size)).map(x=><option key={x.id} value={x.id}>{x.name} · {money(x.price)}</option>)}</select></label></div>
- <label>Style<select value={dog.cut} onChange={e=>update(i,{cut:e.target.value})}>{cuts.map(x=><option key={x}>{x}</option>)}</select></label>
- <label>Grooming instructions (optional)<textarea value={dog.note} placeholder="Previous cut, coat, likes and dislikes…" onChange={e=>update(i,{note:e.target.value})}/></label>
+ <label>Cut<select value={dog.cut} onChange={e=>update(i,{cut:e.target.value})}>{cuts.map(x=><option key={x}>{x}</option>)}</select></label>
+ <label>Instructions for the groomer {dog.cut==='Custom cut'?'':'(optional)'}<textarea required={dog.cut==='Custom cut'} value={dog.note} placeholder="Previous cut, coat, likes and dislikes…" onChange={e=>update(i,{note:e.target.value})}/></label>
  <label>Allergies, health or handling concerns<select required value={dog.care==='None reported'||dog.care==='Unknown'?dog.care:dog.care?'Yes':''} onChange={e=>update(i,{care:e.target.value==='Yes'?' ':e.target.value})}><option value="">Please choose</option><option>None reported</option><option>Yes</option><option value="Unknown">Discuss at drop-off</option></select></label>
  {dog.care&&!['None reported','Unknown'].includes(dog.care)&&<label>Care details<textarea required value={dog.care} onChange={e=>update(i,{care:e.target.value||' '})}/></label>}
  </div>)}

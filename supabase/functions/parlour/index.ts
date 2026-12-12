@@ -15,8 +15,8 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return respond({},405)
  try{
   const text=await req.text()
-  if(text.length>16000)return fail('Please shorten your notes.')
-  const {mode,command,rev,token,date,services}=JSON.parse(text)
+  if(text.length>700000)return fail('Please shorten your notes.')
+  const {mode,command,rev,token,date,services,pin,employee,receipt,photo}=JSON.parse(text)
   const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
   const web=mode==='web'
   let actor:Actor={id:'',name:'Online',role:'public'}
@@ -30,6 +30,26 @@ Deno.serve(async req=>{
    business=data.business_id
   }
   if(!business)return fail('Booking is unavailable. Please call the parlour.')
+  if(mode==='owner'&&actor.role!=='owner')return fail('Only the owner can sign in here.')
+  if(actor.role==='owner'&&mode==='staff')return fail('Use the shared staff account on this tablet.')
+  const authActor=actor
+  if(!web&&employee&&actor.role!=='owner')return fail('Owner login required.')
+  if(!web&&(employee||['Clock','Float','Pause','Expense','Return','Close'].includes(command?.action))){
+   let digest=null
+   if(!employee?.list){
+    const key=Deno.env.get('TABLET_PIN_PEPPER')
+    if(!key||key.length<32)return fail('Staff codes are not configured.')
+    if(typeof pin!=='string'||!/^\d{4}$/.test(pin))return fail('Enter your four-digit code.')
+    const encoder=new TextEncoder()
+    const secret=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+    digest=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',secret,encoder.encode(business+':'+pin))),x=>x.toString(16).padStart(2,'0')).join('')
+   }
+   if(employee&&!employee.list&&!employee.name?.trim())return fail('Enter an employee name.')
+   const {data,error}=await db.rpc('tablet_staff',{b:business,admin_id:employee?actor.id:null,staff_id:employee?.id||null,display_name:employee?.name?.trim().slice(0,60)||null,digest})
+   if(error||!data)return fail(employee?'Could not save. Try a unique code.':'Code not recognised or temporarily locked. Try again in five minutes.')
+   if(employee)return respond({team:data})
+   actor={...data,role:'staff'}
+  }
   if(web&&command){
    if(command.action!=='Request'||!token)return fail('Verify your request.')
    const secret=Deno.env.get('TURNSTILE_SECRET_KEY')
@@ -42,21 +62,39 @@ Deno.serve(async req=>{
   const {data,error}=await db.rpc('diary_read',{b:business,k})
   if(error||!data?.state)throw Error()
   const s:Diary=data.state
+  if(receipt&&!web){
+   if(authActor.role!=='owner'||!s.entries.some(e=>e.receipt===receipt))return fail('Receipt unavailable.')
+   const {data}=await db.storage.from('parlour-receipts').createSignedUrl(business+'/'+receipt+'.jpg',90)
+   return data?respond({link:data.signedUrl}):fail('Receipt unavailable.')
+  }
   if(web&&date&&!command){
    if(!Array.isArray(services)||services.length>5||date<day()||date>plus(day(),s.advance))return fail('Check your date and services.')
    const lens=services.map(id=>s.services.find(x=>x.active&&x.id===id)?.mins)
    return respond({times:lens.every(Boolean)?slots(s,date,lens,true,Date.now()):[]})
   }
-  if(!command||data.seen)return respond({state:staffView(s,actor)})
-  if(!web&&rev!==s.rev)return respond({conflict:true,state:staffView(s,actor)})
+  if(!command||data.seen)return respond({state:staffView(s,authActor)})
+  if(!web&&rev!==s.rev)return respond({conflict:true,state:staffView(s,authActor)})
   if(web&&s.events.filter(e=>e.action==='Request'&&Date.parse(e.at)>Date.now()-60000).length>=12)return fail('Please try again in a minute.')
+  if(command.fields)delete command.fields.receipt
+  let file:Uint8Array|undefined
+  if(!web&&command.action==='Expense'&&photo){
+   file=Uint8Array.from(atob(photo),c=>c.charCodeAt(0))
+   if(file.length>500000||file[0]!==255||file[1]!==216||file[2]!==255)return fail('Use a smaller JPEG receipt.')
+   command.fields.receipt=crypto.randomUUID()
+  }
   let next:Diary
   try{next=apply(s,actor,command)}catch(e){
    return fail(e instanceof Error&&e.constructor===Error&&!web?e.message:'Please check your details and choose an available time.')
   }
-  const {data:ok,error:err}=await db.rpc('diary_commit',{b:business,k,who:actor.id||null,expected_role:actor.role,next_state:next,
-   delta:{items:changes(s,next),event:next.events.at(-1),previousLimit:s.limit,previousPause:s.paused,blocks:next.blocks,previousBlocks:s.blocks}})
+  const path=file?business+'/'+command.fields.receipt+'.jpg':''
+  if(file){
+   const {error}=await db.storage.from('parlour-receipts').upload(path,file,{contentType:'image/jpeg'})
+   if(error)return fail('Receipt upload failed. The expense was not saved.')
+  }
+  const {data:ok,error:err}=await db.rpc('diary_commit',{b:business,k,who:authActor.id||null,expected_role:authActor.role,next_state:next,
+   delta:{operator:actor.id,items:changes(s,next),event:next.events.at(-1),previousLimit:s.limit,previousPause:s.paused,blocks:next.blocks,previousBlocks:s.blocks}})
   if(err)throw Error()
-  return ok?respond({state:staffView(next,actor)}):respond({conflict:true})
+  if(!ok&&path)await db.storage.from('parlour-receipts').remove([path])
+  return ok?respond({state:staffView(next,authActor)}):respond({conflict:true})
  }catch{return fail('Unable to confirm. Refresh and check the diary before retrying.')}
 })

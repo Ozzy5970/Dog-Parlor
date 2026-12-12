@@ -185,3 +185,44 @@ body:has(.gp dialog[open]){overflow:hidden}
 .gp p{overflow-wrap:anywhere}
 .gp .panel .stack{min-width:0}
 
+
+.gp .teamCount{color:#315744;border-color:#cdded6;background:#f3f8f5}
+.gp .panel{animation:unfold .21s ease-out}
+.gp.wide .panel{width:min(810px,95%)}
+.gp .ringing h3 svg{animation:nudge 5s ease-in-out infinite;transform-origin:50% 12%}
+.gp .ringing .count{animation:pulse 5s ease-in-out infinite}
+.gp .notice{margin:0 0 16px}
+.gp .row{animation:unfold .23s ease-out both}
+.gp .row:nth-child(3){animation-delay:.04s}
+.gp .row:nth-child(4){animation-delay:.07s}
+.gp .row:nth-child(5){animation-delay:.1s}
+.gp .row:nth-child(6){animation-delay:.13s}
+.gp .startDay{min-height:calc(100dvh - 90px);padding:50px 18px;background:#fff;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;animation:dawn .7s both}
+.gp .startDay img{width:180px;animation:brandIn .8s both}
+.gp .startDay p{color:var(--muted)}
+.gp .optionGrid,.gp .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:12px}
+.gp .optionGrid .tick{font-size:14px;min-height:36px}
+.gp .cards button{display:flex;flex-direction:column;gap:7px;text-align:center;padding:16px;min-height:105px}
+.gp .cards button:disabled{opacity:1;cursor:default}
+.gp .cards strong{color:var(--red)}
+.gp .cards small{margin:0}
+.gp .ledger{display:grid;gap:0}
+.gp .ledger .between,.gp .entry{font-size:15px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.gp .ledger .between:last-child{border:0;font-weight:700;font-size:16px}
+.gp .ledger b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.gp .proof{display:block;max-height:200px;max-width:100%;object-fit:contain}
+.gp .bars{display:flex;align-items:end;gap:6px;overflow-x:auto}
+.gp .bars>div{text-align:center;min-width:22px;font-size:13px;color:var(--muted)}
+.gp .bars i{display:block;border-radius:6px 6px 0 0;margin-bottom:4px;background:#40765d}
+.gp .panel input[type=file]{font-size:14px}
+.gp .panel input::file-selector-button{margin-right:9px;padding:5px;background:#f9ebec;border-radius:6px;color:var(--red)}
+.gp .service .breed{display:block!important}
+.gp .panel .entry>img{max-width:100%;object-fit:contain;max-height:400px}
+@keyframes unfold{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes nudge{0%,16%,100%{transform:none}3%,9%{transform:rotate(17deg)}6%,12%{transform:rotate(-16deg)}}
+@keyframes pulse{0%,17%,100%{box-shadow:0 0 0 0 #ae273900}7%{box-shadow:0 0 0 5px #ae273911}}
+@keyframes dawn{from{opacity:.15}to{opacity:1}}
+@keyframes brandIn{from{opacity:0;transform:scale(.86) translateY(8px)}to{opacity:1;transform:none}}
+@media(max-width:650px){.gp .cards{grid-template-columns:repeat(2,minmax(0,1fr))}.gp .teamCount{font-size:13px;padding:9px}.gp .row .service .breed{font-size:13px}.gp .visit .care{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.gp *{animation:none!important;transition:none!important}}
+

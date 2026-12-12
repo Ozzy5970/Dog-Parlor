@@ -68,3 +68,11 @@ test('Edge checks current role and version before committing',async()=>{
  assert.equal(reception.state.visits[0].care,'Private note')
  globalThis.fetch=original
 })
+test('Staff session cannot read owner reports, load codes, fetch receipts or clock without verification',async()=>{
+ for(const body of [{mode:'owner'},{employee:{list:true}},{receipt:'dummy'},{command:{action:'Clock',key:uid()}}]){
+  const result=await send(body,'staff')
+  assert.ok(result.message)
+  assert.equal(result.state,undefined)
+ }
+ assert.ok((await send({mode:'staff'},'owner')).message)
+})

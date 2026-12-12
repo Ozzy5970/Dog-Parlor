@@ -11,7 +11,8 @@ import {demo} from './diary/sample'
 function Staff(){
  const {profile,signOut}=useAuth()
  if(!profile)return null
- return <Parlour key={profile.id} account={{id:profile.id,name:profile.full_name||profile.email||'Staff',role:profile.role}} logout={signOut}/>
+ if(profile.role==='owner')return <main className="p-8"><h1>Shared tablet</h1><p>Use a staff account for the diary. Open More → Owner login for private reports and settings.</p><button onClick={()=>void signOut()}>Sign out</button></main>
+ return <Parlour key={profile.id} business={profile.business_id} account={{id:profile.id,name:profile.full_name||profile.email||'Staff',role:profile.role}} logout={signOut}/>
 }
 export default function App(){
  if(demo)return <Parlour/>
