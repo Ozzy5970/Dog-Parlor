@@ -2,7 +2,7 @@
 
 ## Rehearse
 
-Use Node 24 and npm ci. Run `node --test tests/diary.test.mjs`. To run the private rehearsal locally, set VITE_REHEARSAL=yes for the Vite process and use npm run dev. Use only fictional details. The rehearsal stores data in this browser and never opens WhatsApp or calls Supabase. More → Reset practice day restores the sample. Keep that variable unset in every real build.
+Use Node 24 and npm ci. Run `node --test tests/*.test.mjs`. To run the private rehearsal locally, set VITE_REHEARSAL=yes for the Vite process and use npm run dev. Use only fictional details. The rehearsal stores data in this browser and never opens WhatsApp or calls Supabase. More → Reset practice day restores the sample. Keep that variable unset in every real build.
 
 ## How to try it
 

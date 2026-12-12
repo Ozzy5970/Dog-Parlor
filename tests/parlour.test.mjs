@@ -1,0 +1,70 @@
+// Exercise the actual Edge handler with synthetic Auth, Siteverify and storage.
+// These tests deliberately do not use a Supabase project or production secrets.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {stripTypeScriptTypes} from 'node:module'
+import {plus,day,uid} from '../supabase/functions/_shared/diary.ts'
+const edge=new URL('../supabase/functions/parlour/index.ts',import.meta.url)
+const source=stripTypeScriptTypes(await readFile(edge,'utf8'))
+ .replace('npm:@supabase/supabase-js@2.106.1','data:text/javascript,export const createClient=()=>globalThis.fakeDatabase')
+ .replace('../_shared/diary.ts',new URL('../_shared/diary.ts',edge).href)
+const origin='https://groomersdogparlour.co.za'
+const date=plus(day(),1)
+const s={rev:0,limit:1,hours:{[new Date(date).getUTCDay()]:['08:00','17:00']},notice:30,interval:30,advance:60,paused:false,blocks:[],entries:[],events:[],shifts:[],visits:[],
+ services:[{id:'a',name:'Wash',active:true,price:35000,mins:90,size:'All'}]}
+const req=()=>({action:'Request',key:uid(),fields:{date,time:'08:00',client:'Test Person',phone:'0000000000',transport:'None'},dogs:[{name:'Mango',breed:'Lab',size:'Large',care:'Private note',service:'a',pet:'',note:'',cut:''}]})
+let handler,dbState=s
+const keys=new Set()
+const env={DIARY_BUSINESS_ID:'shop',TURNSTILE_SECRET_KEY:'test-only'}
+globalThis.Deno={serve:fn=>{handler=fn},env:{get:k=>env[k]}}
+const original=globalThis.fetch
+globalThis.fetch=async(_,init)=>Response.json({success:init.body.get('response')==='valid',hostname:new URL(origin).hostname})
+globalThis.fakeDatabase={
+ auth:{getUser:async key=>({data:{user:['staff','owner'].includes(key)?{id:key}:null}})},
+ from:()=>({select:()=>({eq:(_,id)=>({single:async()=>({data:{role:id,full_name:id,business_id:'shop'}})})})}),
+ rpc:async(fn,p)=>{
+  assert.equal(p.b,'shop')
+  if(fn==='diary_read')return {data:{state:structuredClone(dbState),seen:keys.has(p.k)}}
+  assert.equal(fn,'diary_commit')
+  if(dbState.rev!==p.next_state.rev-1)return {data:false}
+  dbState=p.next_state;keys.add(p.k)
+  return {data:true}
+ }
+}
+await import('data:text/javascript,'+encodeURIComponent(source))
+const send=async(body,who='none',site=origin)=>{
+ const res=await handler(new Request(origin,{method:'POST',headers:{origin:site,authorization:'Bearer '+who},body:JSON.stringify(body)}))
+ return res.json()
+}
+test('Edge rejects invalid session and unverified requests, returns only safe public data',async()=>{
+ assert.ok((await send({mode:'staff',role:'owner'})).message)
+ assert.ok((await send({mode:'web',command:req(),token:'invalid'})).message)
+ assert.ok((await send({mode:'web',command:{...req(),action:'Service'},token:'valid'})).message)
+ assert.deepEqual((await send({mode:'web',date,services:['a']})).times.slice(0,2),['08:00','08:30'])
+ assert.equal(dbState.rev,0)
+})
+test('Edge admits only one competing request and an exact retry is idempotent',async()=>{
+ const race=[req(),req()].map(command=>({mode:'web',token:'valid',command}))
+ const results=await Promise.all(race.map(x=>send(x)))
+ assert.equal(results.filter(x=>x.state).length,1)
+ const again=await send(race[results.findIndex(x=>x.state)])
+ assert.deepEqual(again.state.visits,[])
+ assert.equal(dbState.visits.length,1)
+ assert.equal(dbState.rev,1)
+ assert.equal(JSON.stringify(again).includes('Private note'),false)
+ assert.ok(!(await send({mode:'web',date,services:['a']})).times.includes('08:00'))
+})
+test('Edge checks current role and version before committing',async()=>{
+ const command={action:'Settings',fields:{limit:'3'},key:uid()}
+ assert.ok((await send({rev:1,command,role:'owner'},'staff')).message)
+ assert.ok((await send({rev:0,command},'owner')).conflict)
+ assert.equal(dbState.limit,1)
+ const res=await send({rev:1,command},'owner')
+ assert.equal(res.state.limit,3)
+ assert.equal(res.state.events.length,2)
+ const reception=await send({},'staff')
+ assert.deepEqual(reception.state.events,[])
+ assert.equal(reception.state.visits[0].care,'Private note')
+ globalThis.fetch=original
+})
