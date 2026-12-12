@@ -28,7 +28,7 @@ export function Sheet({v,s}:{v:Visit,s:Diary}){
  const sv=s.services.find(x=>x.id===v.service)
  const defaults=v.breakdown?.slice(1).map(x=>x.name)??(sv?all.filter(x=>preset(s,sv,v.cut).includes(x.id)).map(x=>x.name):[])
  const cutName=({'Typical breed groom':'Breed groom','Discuss with groomer':'Discuss cut'} as Record<string,string>)[v.cut]||v.cut
- const initial=v.workItems||[...defaults,cutName]
+ const initial=v.plan?v.plan.split('|'):v.workItems||[...defaults,cutName]
  const [checked,set]=useState(()=>new Set(initial.filter(x=>!x.startsWith('Blade')&&all.some(y=>y.name===x))))
  const [blade,choose]=useState(()=>initial.find(x=>x.startsWith('Blade'))||'')
  const items=(names:string[])=>names.map(name=>{
@@ -53,4 +53,27 @@ export function Sheet({v,s}:{v:Visit,s:Diary}){
  <label>Products or other notes<textarea name="products"/></label>
  </div></details>
  </>
+}
+
+export function Plan({dog,s,change}:{dog:Dog,s:Diary,change?:(x:Partial<Dog>)=>void}){
+ const all=options(s),sv=s.services.find(x=>x.id===dog.service)
+ const [edited,set]=useState(dog.plan)
+ if(!sv)return null
+ const plan=change?dog.plan:edited
+ const included=preset(s,sv,dog.cut)
+ const selected=plan?plan.split('|').filter(x=>x!=='-'):all.filter(x=>included.includes(x.id)||x.name===dog.cut||dog.cut==='Typical breed groom'&&x.name==='Breed groom').map(x=>x.name)
+ const save=(names:string[])=>{
+  const value=names.join('|')||'-'
+  if(change)change({plan:value});else set(value)
+ }
+ const blade=selected.find(x=>x.startsWith('Blade'))||''
+ return <details className="worksheet"><summary>Plan the groom</summary>
+ {!change&&edited!==undefined&&<input type="hidden" name="plan" value={edited}/>}
+ <div className="stack">
+ <small>Included tasks are selected. Changes here leave the package price unchanged.</small>
+ <label>Blade<select value={blade} onChange={e=>save([...selected.filter(x=>!x.startsWith('Blade')),e.target.value].filter(Boolean))}>
+ <option value="">Decide during grooming</option>
+ {all.filter(x=>x.name.startsWith('Blade')).map(x=><option key={x.id}>{x.name}</option>)}</select></label>
+ <div className="optionGrid">{all.filter(x=>!x.name.startsWith('Blade')).map(x=><label className="tick" key={x.id}><input type="checkbox" checked={selected.includes(x.name)} onChange={e=>save(e.target.checked?[...selected,x.name]:selected.filter(n=>n!==x.name))}/>{x.name}</label>)}</div>
+ </div></details>
 }

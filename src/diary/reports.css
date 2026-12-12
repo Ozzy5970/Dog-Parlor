@@ -103,3 +103,30 @@
 .gp .segments button{flex:1;font-size:13px}
 .gp .endReport{font-size:14px}
 }
+.gp .reports .endReport,.gp .endReport{flex-wrap:wrap}
+.gp .endReport span{flex:1}
+.gp .reportGrid{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)}
+.gp .plot.sliding{height:224px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;cursor:grab;user-select:none;gap:0;scrollbar-width:thin;scrollbar-color:#bfd3cb transparent;overscroll-behavior-x:contain}
+.gp .sliding.dragging{scroll-snap-type:none;cursor:grabbing}
+.gp .barDay{flex:0 0 max(17.85%,65px);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;padding-bottom:9px;scroll-snap-align:start;font-size:13px;color:#47504d}
+.gp .barDay:first-child{margin-left:auto}
+.gp .barDay i{width:60%;max-width:53px;border-radius:8px 8px 1px 1px;background:#a5d4c3}
+.gp .barDay[aria-current]{font-weight:750;color:#165a45}
+.gp .barDay[aria-current] i{background:#21785d}
+.gp .dogs .barDay i{background:#ccbcf0}
+.gp .dogs .barDay[aria-current] i{background:#7450a9}
+.gp .costs .barDay i{background:#f4bea1}
+.gp .costs .barDay[aria-current] i{background:#ad532c}
+.gp .barDay.nextDay{flex-basis:10%;min-width:50px;color:#838682;font-size:11px}
+.gp .cashScroll{overflow:auto;max-height:292px;margin-top:10px;scrollbar-width:thin;scrollbar-color:#bfd3cb transparent}
+.gp .cashRow{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr 1.23fr 20px;gap:5px;text-align:right;font-weight:550;font-size:14px;align-items:center;border:0;border-bottom:1px solid #ececea;border-radius:0;padding:11px 3px;min-height:48px}
+.gp .cashRow b{color:#19634e}
+.gp .cashRow>span:first-child{text-align:left;font-weight:700}
+.gp .cashRow small{font-size:12px;color:#98500a;margin-top:0}
+.gp .cashRow svg{width:16px;color:#81928d}
+.gp .cashLabels{position:sticky;top:0;background:white;font-weight:700;font-size:13px;color:#6b6c70;z-index:1;min-height:42px}
+.gp .peopleTable>.between{flex-wrap:wrap}
+.gp .peopleTable .between button{font-size:14px}
+.gp .reports .attendance small,.gp .staffLine .personName small{color:#19634e}
+@media(max-width:990px){.gp .reportGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){.gp .cashRow{font-size:12px;grid-template-columns:1fr 1fr 1fr 1.13fr 12px;gap:3px}.gp .cashLabels{font-size:11px}.gp .cashRow svg{width:13px}.gp .barDay{font-size:12px}.gp .endReport span{flex-basis:100%}}

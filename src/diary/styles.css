@@ -289,3 +289,75 @@ body:has(.gp dialog[open]){overflow:hidden}
 .gp .worksheet label.tick{font-size:14px}
 @media(max-width:580px){.gp .pausedWarning span{display:none}.gp .pausedWarning{padding:9px}.gp .moodLine .manner{font-size:11px}.gp .worksheet .optionGrid{grid-template-columns:1fr}}
 
+
+/* Daily diary */
+.gp .journal{max-width:1140px;padding-bottom:48px}
+.gp .diaryHeading{padding:27px 0;flex-wrap:wrap;gap:14px}
+.gp .dayTitle,.gp .dayTitle label{display:flex;align-items:center;gap:12px}
+.gp .dayTitle label{position:relative;font:inherit;letter-spacing:inherit;cursor:pointer}
+.gp .dayTitle svg{color:#807971}
+.gp .dayTitle input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.gp .dayTitle label:focus-within{outline:2px solid #306954;border-radius:6px}
+.gp .dayTitle button{padding:8px;min-width:44px}
+.gp button.requestBell{padding:10px 14px;min-height:49px;gap:10px}
+.gp .requestBell.unread{color:#9c2537;border-color:#ebc8c2;background:#fffafa}
+.gp .requestBell svg{width:24px;height:24px}
+.gp .requestBell.unread svg{animation:bellWave 4.4s ease-in-out infinite;transform-origin:50% 14%}
+@keyframes bellWave{0%,38%,100%{transform:rotate(0) scale(1);fill:transparent}8%{transform:rotate(-18deg) scale(1.12);fill:#df7381}15%{transform:rotate(16deg) scale(1.12);fill:#bd3246}23%{transform:rotate(-10deg);fill:#df7381}30%{transform:rotate(5deg)}}
+.gp .requestLine{justify-content:space-between}
+.gp .requestLine b{color:var(--red)}
+.gp .journalPage .paper{box-shadow:0 4px white,0 5px #e3dfd9,0 9px white,0 10px #e4e1db,0 16px 24px #3f2a1610}
+.gp .journalPage .row{background:linear-gradient(90deg,transparent 99px,#f2dbd7 99px 100px,transparent 100px);min-height:88px;grid-template-columns:minmax(0,1fr) 158px;gap:15px;padding:0 24px;border-color:#e6e8e5}
+.gp .journalPage .row:hover{background-color:#fffdf8}
+.gp .journalPage .row button.visit{grid-template-columns:80px minmax(90px,.8fr) minmax(146px,1.55fr) 106px;gap:18px;min-height:86px}
+.gp .journalPage time{font-size:17px;letter-spacing:0;font-weight:700;font-variant-numeric:tabular-nums}
+.gp .journalPage .service{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.gp .journalPage .care{width:100%;margin:0;line-height:1.4}
+.gp .hereActions,.gp .traits,.gp .costLine{display:flex;gap:8px;align-items:center}
+.gp .hereActions .handover{flex:1;padding:8px}
+.gp .hereActions .notify{padding:10px;min-width:46px}
+.gp .traits,.gp .costLine{flex-wrap:wrap;gap:8px 16px}
+.gp .traits{font-size:15px}
+.gp .costLine{padding-top:12px;border-top:1px solid #e0ded9;font-variant-numeric:tabular-nums}
+.gp .panel.timeClock:has(.clockReason) .panelTop{position:static;justify-content:space-between;padding:16px 22px 0}
+.gp .panel.timeClock:has(.clockReason) .panelTop h2{display:block;font-size:24px}
+.gp .panel.timeClock:has(.clockReason){max-width:400px}
+.gp .cashSheet{display:grid;gap:8px;font-variant-numeric:tabular-nums}
+.gp .cashSheet details{border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.gp .cashSheet details[open]{background:#f7faf8;border-color:#b7d2c5;padding-bottom:10px}
+.gp .cashSheet details[open]>*:not(summary){padding:4px 15px;margin:6px 0 0}
+.gp .cashSheet summary{display:flex;align-items:center;justify-content:space-between;border:none;border-radius:0;min-height:52px;padding:11px 15px;font-size:16px}
+.gp .cashSheet summary b{margin-left:auto}
+.gp .cashSheet summary::after{display:block;content:'';width:9px;height:9px;flex:none;margin:0 3px 4px 8px;transform:rotate(45deg);border-right:2px solid;border-bottom:2px solid}
+.gp .cashSheet details[open]>summary{background:#e4f2eb;color:#194c39}
+.gp .cashSheet details[open]>summary::after{content:'';transform:rotate(225deg);margin:4px 3px 0 8px}
+.gp .cashSheet .ledger .between,.gp .cashSheet .entry{font-size:16px;padding:10px 14px}
+.gp .cashSheet small{font-size:14px;line-height:1.45}
+.gp .cashSheet .entry small{margin:3px 0}
+.gp .cashSheet summary,.gp .cashSheet .ledger .between{font-weight:600;text-align:left}
+.gp .cashSheet .ledger .between:last-child:not(:first-child){font-weight:750;background:#f3f3ee;border-radius:8px}
+.gp .cashSheet .entry:last-child{border:none}
+@media(max-width:900px){
+.gp .journalPage .row{grid-template-columns:minmax(0,1fr) 141px;padding:0 13px;gap:8px;background-position:-22px 0}
+.gp .journalPage .row button.visit{grid-template-columns:65px minmax(80px,.85fr) minmax(115px,1.2fr) 86px;gap:10px}
+.gp .dayTitle h1{font-size:27px}
+.gp .dayTitle,.gp .dayTitle label{gap:8px}
+.gp .hereActions{gap:5px}
+.gp .hereActions button{font-size:14px}
+}
+@media(max-width:670px){
+.gp .dayTitle{width:100%;justify-content:space-between}
+.gp .dayTitle h1{font-size:clamp(17px,5.6vw,26px);text-align:center}
+.gp .dayTitle label svg{display:none}
+.gp .diaryHeading{padding:17px 0}
+.gp .journalPage .row{grid-template-columns:minmax(0,1fr) 99px;background:none;padding:12px 10px}
+.gp .journalPage .row button.visit{grid-template-columns:50px 1fr;gap:4px 10px}
+.gp .journalPage time{grid-row:1;align-self:start;font-size:14px}
+.gp .journalPage .row .status{top:12px;right:10px}
+.gp .hereActions{margin-top:36px;flex-direction:column}
+.gp .hereActions button{width:100%}
+.gp .journalPage .service{gap:4px}
+.gp .journalPage .service .manner{font-size:12px}
+.gp .cashSheet summary,.gp .cashSheet .ledger .between{padding:10px;font-size:15px}
+}
+

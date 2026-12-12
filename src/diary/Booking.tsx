@@ -3,7 +3,7 @@ import {Plus,Trash2,CalendarDays} from 'lucide-react'
 import {day,plus,slots,money,uid,options,preset,holds,at} from '../../supabase/functions/_shared/diary'
 import type {Diary,Dog,Visit,Command} from '../../supabase/functions/_shared/diary'
 import Turnstile from '../components/Turnstile'
-import {Questions} from './Grooming'
+import {Questions,Plan} from './Grooming'
 import {demo} from './sample'
 import {supabase} from '../lib/supabase'
 export type Save=(c:Command,token?:string)=>Promise<boolean>
@@ -63,13 +63,13 @@ function ServicePicker({s,dog,change,web}:{s:Diary,dog:Dog,change:(patch:Partial
  const services=s.services.filter(x=>x.active&&['','All',dog.size].includes(x.size))
  const basic=sv&&/wash|nail/i.test(sv.name)&&!/full groom/i.test(sv.name)
  const included=sv?options(s).filter(x=>preset(s,sv).includes(x.id)&&!x.name.startsWith('Blade')).map(x=>x.name):[]
- const select=(id:string)=>change({service:id,cut:/wash|nail/i.test(s.services.find(x=>x.id===id)?.name||'')?'No cut':cuts[0]})
+ const select=(id:string)=>change({plan:'',service:id,cut:/wash|nail/i.test(s.services.find(x=>x.id===id)?.name||'')?'No cut':cuts[0]})
  return <>
  {web?<label>Service<select required value={dog.service} onChange={e=>select(e.target.value)}><option value="">Choose a service</option>
  {services.map(x=><option key={x.id} value={x.id}>{x.name} · {money(x.price)}</option>)}</select></label>:
  <div className="cards">{services.map(x=><button key={x.id} type="button" className={x.id===dog.service?'selected':''} aria-pressed={x.id===dog.service} onClick={()=>{if(x.id!==dog.service)select(x.id)}}><b>{x.name}</b><strong>{money(x.price)}</strong><small>{x.mins} min</small></button>)}</div>}
- {sv&&!basic&&<label>Cut<select value={dog.cut} onChange={e=>change({cut:e.target.value})}>{[...new Set([...cuts,dog.cut])].filter(Boolean).map(x=><option key={x}>{x}</option>)}</select></label>}
- {sv&&<div className="includedNote">{description[dog.cut]} {included.length>0&&<span>Included · {included.map(x=>x==='Nails'?'Nail trim':x).join(', ')}</span>}</div>}
+ {sv&&!basic&&<label>Cut<select value={dog.cut} onChange={e=>change({plan:'',cut:e.target.value})}>{[...new Set([...cuts,dog.cut])].filter(Boolean).map(x=><option key={x}>{x}</option>)}</select></label>}
+ {sv&&!basic&&<div className="includedNote">{description[dog.cut]} {included.length>0&&<span>Included · {included.map(x=>x==='Nails'?'Nail trim':x).join(', ')}</span>}</div>}
  </>
 }
 export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:string,save:Save,previous?:Visit}){
@@ -108,8 +108,9 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  <div className="between"><h3>{dog.name||'Dog '+(i+1)}</h3>{dogs.length>1&&<button type="button" onClick={()=>set(dogs.filter((_,j)=>j!==i))}><Trash2 size={16}/> Remove</button>}</div>
  <div className="two"><label>Dog’s name<input required maxLength={60} value={dog.name} onChange={e=>update(i,{name:e.target.value})}/></label>
  <label>Breed<input required value={dog.breed} onChange={e=>update(i,{breed:e.target.value})}/></label></div>
- <div className="stack"><label>Size<select value={dog.size} onChange={e=>update(i,{size:e.target.value,service:'',extras:'',cut:cuts[0]})}>{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
+ <div className="stack"><label>Size<select value={dog.size} onChange={e=>update(i,{size:e.target.value,plan:'',service:'',extras:'',cut:cuts[0]})}>{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
  <ServicePicker s={s} web={web} dog={dog} change={obj=>update(i,obj)}/></div>
+ {!web&&<Plan dog={dog} s={s} change={obj=>update(i,obj)}/>}
  <Questions dog={dog} change={obj=>update(i,obj)}/>
  <label>Instructions for the groomer {dog.cut==='Custom cut'?'':'(optional)'}<textarea required={dog.cut==='Custom cut'} value={dog.note} placeholder="Please leave the tail and paws fluffy…" onChange={e=>update(i,{note:e.target.value})}/></label>
  <label>Medical conditions, allergies or handling concerns<select required value={dog.care==='None reported'||dog.care==='Unknown'?dog.care:dog.care?'Yes':''} onChange={e=>update(i,{care:e.target.value==='Yes'?' ':e.target.value})}><option value="">Please choose</option><option>None reported</option><option>Yes</option><option value="Unknown">Discuss at drop-off</option></select></label>

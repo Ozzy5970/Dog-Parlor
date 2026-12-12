@@ -316,3 +316,86 @@ test('Owners can restore a missed shift with a reason, without overlap or changi
  assert.equal(monthly(restored,missed.month).team[0].minutes,480)
  assert.match(restored.shifts.at(-1).reason,/Owner.*Missed both/)
 })
+
+test('Ready records grooming without implying customer contact or freeing physical space',()=>{
+ const s=run({...paid,limit:1},'Ready',done,staff,at(date,'08:10'))
+ const x=s.visits[0]
+ assert.ok(x.readyAt)
+ assert.equal(x.alerted,undefined)
+ assert.equal(monthly(s,'2026-12').visits.length,1)
+ assert.equal(monthly(s,'2026-12').pickups,0)
+ assert.ok(!slots(s,date,[30],false,at(date,'08:10')).includes('08:15'))
+ assert.ok(slots(s,date,[30],true,at(date,'08:10')).includes('09:00'))
+ assert.ok(!slots(s,date,[30],false,at(date,'08:50')).includes('09:00'))
+ const collected=run(s,'Collect',{collector:'Customer'},staff,at(date,'08:55'))
+ assert.equal(monthly(collected,'2026-12').visits.length,1)
+ assert.equal(monthly(collected,'2026-12').pickups,1)
+ assert.equal(s.events.at(-1).staff,staff.id)
+ assert.deepEqual(s.events.at(-1).visits,[x.id])
+})
+test('Two attendance intervals count as one day and corrections preserve original times',()=>{
+ const first=run(opened,'Clock',{direction:'out',reason:'Break'},staff,now+3600000)
+ const second=run(first,'Clock',{direction:'in'},staff,now+5400000)
+ const final=run(second,'Clock',{direction:'out',reason:'Leaving early'},staff,now+7200000)
+ const employee=monthly(final,'2026-12').team[0]
+ assert.equal(employee.minutes,90)
+ assert.equal(employee.days,1)
+ assert.equal(employee.rows[0].id,first.shifts[0].id)
+ assert.equal(employee.open.length,0)
+ const fixed=run(final,'Correct shift',{start:date+'T07:45',end:date+'T08:30',reason:'Register checked'},owner,now+10800000,employee.rows[0].id)
+ assert.match(fixed.events.at(-1).details,/07:30.*07:45/)
+ assert.equal(fixed.events.at(-1).reason,'Register checked')
+ assert.equal(monthly(fixed,'2026-12').team[0].minutes,75)
+})
+test('Cash-up excludes counts and reopening from transactions, keeps the latest close',()=>{
+ const paid=run(book(opened),'Payment',pay,staff)
+ const first=run(paid,'Close',{amount:'296'},staff)
+ const reopened=run(first,'Reopen',{reason:'Second count'})
+ const final=run(reopened,'Close',{amount:'300'},staff)
+ const r=report(final,date)
+ assert.equal(r.transactions.length,1)
+ assert.equal(r.transactions[0].kind,'Payment')
+ assert.equal(r.closed.amount,r.expected)
+ assert.equal(r.closed.staff,staff.id)
+ assert.equal(r.items.filter(x=>x.kind==='Close').length,2)
+ assert.equal(r.received,35000)
+})
+test('Only staff can choose a technical plan, it never changes the bill or replaces actual work',()=>{
+ const plan='Wash & blow dry|Blade #4|Nails'
+ const d={...dog,plan}
+ assert.throws(()=>book(base,true,f,[d]))
+ assert.throws(()=>book(base,false,f,[{...dog,plan:plan+'|Blade #5'}]))
+ const booked=book(base,false,f,[d])
+ const groomed=run(run(booked,'Arrive',{checked:'yes'}),'Ready',{...done,finish_blade:'Blade #5'})
+ assert.equal(groomed.visits[0].plan,plan)
+ assert.deepEqual(groomed.visits[0].workItems,['Blade #5'])
+ assert.equal(groomed.visits[0].price,35000)
+})
+test('PDF generation covers attendance and daily sheets, and requires sign-off for a monthly pack',async()=>{
+ const {exportPDF}=await import('../src/diary/exportPDF.ts')
+ const month='2026-12'
+ const finished=run(run(opened,'Close',{amount:'300'},staff),'Clock',out,staff,now+3600000)
+ assert.throws(()=>exportPDF(finished,month,'month'),/Sign off/)
+ const signed=run(finished,'Review month',{month},owner,at('2027-01-02','10:00'))
+ for(const kind of ['attendance','month','day']){
+  const doc=exportPDF(signed,month,kind,date,true)
+  assert.equal(doc.output().slice(0,5),'%PDF-')
+  assert.ok(doc.getNumberOfPages()>=(kind==='month'?4:1))
+ }
+})
+test('A handover exception needs owner approval and stays on record after late settlement',()=>{
+ const fields={...done,collector:'Taylor',settle:'Exception',reason:'Invoice agreed'}
+ assert.throws(()=>run(here,'Collect',fields,staff))
+ const released=run(here,'Collect',fields,owner)
+ assert.equal(report(released,date).received,0)
+ const finallyPaid=run(released,'Payment',pay,staff,now+3600000)
+ const result=monthly(finallyPaid,'2026-12')
+ assert.equal(result.received,35000)
+ assert.equal(result.days[0].exceptions[0].exception.balance,35000)
+ assert.equal(result.days[0].exceptions[0].exception.staff,owner.id)
+ assert.equal(total(finallyPaid,finallyPaid.visits[0]).due,0)
+})
+test('Missed clock-outs cannot silently turn into overnight hours',()=>{
+ assert.throws(()=>run(opened,'Clock',{direction:'out',reason:'Break'},staff,now+86400000),/earlier shift/)
+ assert.throws(()=>run(opened,'Correct shift',{start:date+'T07:30',end:'2026-12-15T07:00',reason:'Missed clock-out'},owner,now+86400000,opened.shifts[0].id),/times/)
+})

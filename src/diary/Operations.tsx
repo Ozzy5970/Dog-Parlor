@@ -1,9 +1,9 @@
-import {useState} from 'react'
+import {useState,useEffect} from 'react'
 import {Camera,Check,Plus,Pencil,Undo2,Wallet,Users,ChevronRight} from 'lucide-react'
-import {day,money,report,stamp,options,preset} from '../../supabase/functions/_shared/diary'
+import {day,money,report,stamp,options,preset,staffRef,responsible} from '../../supabase/functions/_shared/diary'
 import type {Diary,Entry,Fields} from '../../supabase/functions/_shared/diary'
 import {fields,nice} from './format'
-import {demo,people} from './sample'
+import {demo,practiceStaff,savePracticeStaff} from './sample'
 import {supabase} from '../lib/supabase'
 
 export type Run=(action:string,f?:Fields,item?:string)=>Promise<boolean>
@@ -15,22 +15,28 @@ function Rands({label}:{label:string}){
  return <label>{label}<input type="number" name="amount" step=".01" min="0" required placeholder="R 0.00"/></label>
 }
 export function ShiftPanel({run,s}:{run:Run,s:Diary}){
- const [direction,set]=useState(''),[why,reason]=useState('End of shift')
+ const [direction,set]=useState(''),[why,reasonChoice]=useState('End of shift')
  const latest=new Map(s.shifts.filter(x=>stamp(x.start).startsWith(day())||!x.end).sort((a,b)=>a.start.localeCompare(b.start)).map(x=>[x.staff,x]))
  const out=direction==='out'
+ const [reason,setReason]=useState('')
  if(!direction)return <>
  <div className="two punches"><button className="handover" onClick={()=>set('in')}>Clock in</button><button onClick={()=>set('out')}>Clock out</button></div>
- {[...latest.values()].map(x=><div key={x.id} className="between attendance"><b>{x.name}</b><strong className={x.end?'absent':'present'}>{x.end?'Clocked out':'Clocked in'}</strong></div>)}
+ {[...latest.values()].map(x=><div key={x.id} className="between attendance"><b>{x.name}</b><strong className={x.end?'absent':'present'}>{x.end?'Clocked out':stamp(x.start).startsWith(day())?'Clocked in':'Check previous shift'}</strong></div>)}
  </>
- return <form className="stack" onSubmit={async e=>{
+ if(out&&!reason)return <form className="stack clockReason" onSubmit={e=>{
+  e.preventDefault()
+  const value=why==='Other'?fields(e.currentTarget).reason.trim():why
+  if(value)setReason(value)
+ }}>
+ <label>Reason<select value={why} onChange={e=>reasonChoice(e.target.value)}>{['End of shift','Leaving early','Work errand','Break','Clocked in by mistake','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
+ {why==='Other'&&<label>Short reason<input name="reason" required pattern=".*\S.*" maxLength={120}/></label>}
+ <button className="handover">Enter</button></form>
+ return <form className="stack" key="code" onSubmit={async e=>{
   e.preventDefault()
   const data=fields(e.currentTarget)
-  if(await run('Clock',{...data,direction,reason:out?(why==='Other'?data.reason:why):''})){set('');reason('End of shift')}
- }}>
-
- {out&&<details><summary>Leaving early or by mistake?</summary><label>Reason<select value={why} onChange={e=>reason(e.target.value)}>{['End of shift','Break','Work errand','Leaving early','Clocked in by mistake','Other'].map(x=><option key={x}>{x}</option>)}</select></label>
- {why==='Other'&&<label>Short reason<input name="reason" required maxLength={120}/></label>}</details>}
- <Pin focus/><button className="handover">Enter</button></form>
+  e.currentTarget.reset()
+  if(await run('Clock',{...data,direction,reason:out?reason:''})){set('');reasonChoice('End of shift');setReason('')}
+ }}><Pin focus/><button className="handover">Enter</button></form>
 }
 export function Pause({run,paused}:{run:Run,paused:boolean}){
  return <><p>{paused?'Resume online booking requests now?':'Are you sure you want to pause online requests? They’ll stay paused until someone resumes them.'}</p>
@@ -51,8 +57,8 @@ export function Shopping({s,run}:{s:Diary,run:Run}){
  {item&&<button type="button" onClick={()=>select('')}>Cancel edit</button>}</form>
  <h3>To buy · {pending.length}</h3>
  {pending.length===0&&<p>Everything is up to date.</p>}
- {pending.map(x=><div key={x.id} className="between supplyRow"><button className="bare" onClick={()=>select(x.id)}><Pencil/><span>{x.item}<small>{x.quantity} · {x.by}</small></span></button><button onClick={()=>run('Bought',{},x.id)}><Check/>Bought</button></div>)}
- {done.length>0&&<details><summary>Purchased · {done.length}</summary>{done.map(x=><div key={x.id} className="between supplyRow"><span>{x.item} · {x.quantity}<small>{x.completedBy} · {nice(stamp(x.bought!).slice(0,10))}</small></span><button onClick={()=>run('Restore supply',{},x.id)}><Undo2/>Restore</button></div>)}</details>}
+ {pending.map(x=><div key={x.id} className="between supplyRow"><button className="bare" onClick={()=>select(x.id)}><Pencil/><span>{x.item}<small>{x.quantity}</small></span></button><button onClick={()=>run('Bought',{},x.id)}><Check/>Bought</button></div>)}
+ {done.length>0&&<details><summary>Purchased · {done.length}</summary>{done.map(x=><div key={x.id} className="between supplyRow"><span>{x.item} · {x.quantity}<small>{nice(stamp(x.bought!).slice(0,10))}</small></span><button onClick={()=>run('Restore supply',{},x.id)}><Undo2/>Restore</button></div>)}</details>}
  <small>Marking an item bought leaves the till unchanged. Record the expense separately.</small></>
 }
 const methodName=(m:string)=>m==='Cash'?'Till cash':m==='Card'?'Company card':'Bank transfer (EFT)'
@@ -119,11 +125,15 @@ function Receipt({entry,token}:{entry:Entry,token?:string}){
 }
 export function Ledger({s,date,token,open}:{s:Diary,date:string,token?:string,open?:Open}){
  const t=report(s,date)
- const rows=(entries:Entry[])=>entries.length?entries.map(e=><div key={e.id} className="entry"><div className="between"><b>{e.kind==='Return'?'Change returned':e.kind} {e.method}</b><strong>{money(e.amount)}</strong></div>
- <small>{stamp(e.at).slice(-5)} · {e.by} {s.visits.find(v=>v.id===e.visit)?.name} {e.category} {e.reason}</small>
- {e.updatedBy&&<small>Updated by {e.updatedBy} · {stamp(e.updatedAt!).slice(-5)}</small>}
- {token&&<Receipt entry={e} token={token}/>}</div>):<p>No transactions</p>
- return <>
+ const rows=(entries:Entry[])=>entries.length?entries.map(e=>{
+ const visit=s.visits.find(v=>v.id===e.visit)
+ const title=visit?visit.title:e.kind==='Return'?'Change returned':e.category||e.kind
+ return <div key={e.id} className="entry"><div className="between"><b>{title}{visit?' — '+visit.name:''}</b><strong>{money(e.amount)}</strong></div>
+ <small>{e.kind==='Return'?'Till cash':e.kind+' '+e.method} at {stamp(e.at).slice(-5)} by {token?responsible(e):e.by}</small>
+ {e.reason&&e.reason!=='Change returned'&&<small>{e.reason}</small>}
+ {e.updatedBy&&<small>Updated by {e.updatedBy} at {stamp(e.updatedAt!).slice(-5)}</small>}
+ {token&&<Receipt entry={e} token={token}/>}</div>}):<p>No transactions</p>
+ return <div className="cashSheet">
  <Rows rows={[[ 'Opening float',t.opening?.amount||0]]}/>
  {(['Cash','Card','EFT'] as const).map((m,i)=>{
  const list=t.items.filter(x=>x.method===m&&['Payment','Refund'].includes(x.kind))
@@ -134,12 +144,14 @@ export function Ledger({s,date,token,open}:{s:Diary,date:string,token?:string,op
  <details><summary className="paymentLine"><span>Expenses · {t.items.filter(e=>e.kind==='Expense').length}</span><b>{money(t.costs)}</b></summary>
  <Rows rows={(['Cash','Card','EFT'] as const).map(m=>[methodName(m),t.items.filter(e=>e.kind==='Expense'&&e.method===m).reduce((n,e)=>n+e.amount,0)-(m==='Cash'?t.returned:0)])}/>
  <ExpenseList s={s} date={date} token={token} open={open}/></details>
- {t.closed&&<div className="block"><Rows rows={[[ 'Closing float',t.closed.amount],[t.closed.amount===t.expected?'Difference':t.closed.amount<t.expected?'Cash short':'Cash over',Math.abs(t.closed.amount-t.expected)]]}/><p>Closed by {t.closed.by} · {stamp(t.closed.at).slice(-5)} {t.closed.reason}</p></div>}
- <details><summary>All transactions · {t.items.length}</summary>{rows(t.items)}</details>
- </>
+ {t.closed&&<div className="block"><Rows rows={[[ 'Closing float',t.closed.amount],[t.closed.amount===t.expected?'Difference':t.closed.amount<t.expected?'Cash short':'Cash over',Math.abs(t.closed.amount-t.expected)]]}/><p>Closed by {token?responsible(t.closed):t.closed.by} at {stamp(t.closed.at).slice(-5)} {t.closed.reason}</p></div>}
+ <details><summary>All transactions ({t.transactions.length})</summary>{rows(t.transactions)}</details>
+ </div>
 }
 export function Cash({s,page,open,run}:{s:Diary,page:string,open:Open,run:Run}){
  const t=report(s,day())
+ const [count,setCount]=useState('')
+ const variance=Math.round(Number(count)*100)-t.expected
  const taken=t.items.filter(x=>x.kind==='Expense'&&x.method==='Cash'&&!x.settled).map(x=>({...x,left:x.amount-t.items.filter(y=>y.linked===x.id).reduce((n,y)=>n+y.amount,0)})).filter(x=>x.left>0)
  if(page==='Float'||page==='Return')return <form className="stack" onSubmit={e=>{e.preventDefault();const f=fields(e.currentTarget);void run(page,f,f.linked||'')}}>
  {page==='Return'?<label>Original cash withdrawal<select name="linked" required>{taken.map(x=><option key={x.id} value={x.id}>{x.reason} · {money(x.left)} remaining</option>)}</select></label>:<p>Count the till before trading. This opening amount is saved once for the whole team.</p>}
@@ -150,7 +162,8 @@ export function Cash({s,page,open,run}:{s:Diary,page:string,open:Open,run:Run}){
  <Ledger s={s} date={day()} open={open}/>
  {!t.closed&&t.opening&&<>{taken.length>0&&<button onClick={()=>open('Return')}>Return change</button>}
  <form className="stack block" onSubmit={e=>{e.preventDefault();void run('Close',fields(e.currentTarget))}}>
- <Rands label="Closing float"/><label>Closing note (optional)<input name="reason" placeholder="Any difference is saved automatically"/></label>
+ <label>Closing float<input type="number" step=".01" required min="0" name="amount" value={count} onChange={e=>setCount(e.target.value)}/></label>
+ {count!==''&&<p className={variance?'notice':'includedNote'}>{variance?money(Math.abs(variance))+(variance>0?' over':' short')+'. Check the count before closing.':'Till balanced'}</p>}<label>Closing note (optional)<input name="reason" placeholder="Any difference is saved automatically"/></label>
  <button className="primary"><Wallet/>Cash up</button></form></>}
  {!t.opening&&<button onClick={()=>open('Float')}>Opening count</button>}
  </>
@@ -159,7 +172,7 @@ export function Cash({s,page,open,run}:{s:Diary,page:string,open:Open,run:Run}){
 export function Menu({s,edit,open}:{s:Diary,edit:boolean,open:Open}){
  return <>
  {edit&&<p>New prices apply to new bookings.</p>}
- <div className="cards">{s.services.filter(x=>edit||x.active).map(x=><button disabled={!edit} key={x.id} onClick={()=>open('Service',x.id)}><b>{x.name}</b><strong>{money(x.price)}</strong><small>{x.mins} min {x.active?'':' · hidden'}</small><small>{options(s).filter(y=>preset(s,x).includes(y.id)).map(y=>y.name).join(' · ')}</small></button>)}</div>
+ <div className="cards">{s.services.filter(x=>edit||x.active).map(x=><button disabled={!edit} key={x.id} onClick={()=>open('Service',x.id)}><b>{x.name}</b><strong>{money(x.price)}</strong><small>{x.mins} min {x.active?'':' · hidden'}</small> {!/wash|nail/i.test(x.name)&&<small>{options(s).filter(y=>preset(s,x).includes(y.id)).map(y=>y.name).join(' · ')}</small>}</button>)}</div>
  {edit&&<button onClick={()=>open('Service')}>Add service</button>}
  <h3>Cut choices</h3><div className="block stack"><p><b>Summer cut</b> · Short body clip, feet and hygiene trim.</p><p><b>Trim & tidy</b> · Face, feet and hygiene trim. Keep the body length.</p></div>
  <details><summary>Grooming sheet</summary><div className="stack">
@@ -171,18 +184,45 @@ export function Menu({s,edit,open}:{s:Diary,edit:boolean,open:Open}){
  </>
 }
 
+type Person={id:string,name:string,code?:string}
 export function TeamAdmin({token}:{token:string}){
- const [team,update]=useState<{id:string,name:string}[]>(demo?people:[])
- const [msg,show]=useState('')
- async function request(f?:Fields){
- if(demo){show('Practice codes are fixed. Real codes are managed by the owner after setup.');return}
- const {data}=await supabase.functions.invoke('parlour',{headers:{Authorization:'Bearer '+token},body:{mode:'owner',employee:f?{name:f.name,id:f.staff}:{list:true},pin:f?.pin}})
- if(data?.team)update(data.team)
- show(data?.team?(f?'Code saved.':'Team loaded.'):data?.message||'Could not load team.')
+ const [team,update]=useState<Person[]>([]),[msg,show]=useState(''),[loading,wait]=useState(true)
+ const [edit,select]=useState<Person|null>(null),[confirm,review]=useState(false)
+ useEffect(()=>{
+  let live=true
+  async function load(){
+   try{
+    const result=demo?practiceStaff():(await supabase.functions.invoke('parlour',{headers:{Authorization:'Bearer '+token},body:{mode:'owner',employee:{list:true}}})).data?.team
+    if(!result)throw Error()
+    if(live)update(result)
+   }catch{if(live)show('Could not load employees. Reopen Staff codes to retry.')}finally{if(live)wait(false)}
+  }
+  void load()
+  return()=>{live=false}
+ },[token])
+ function change(x:Person|null){select(x);show('');review(false)}
+ async function save(form:HTMLFormElement){
+  if(loading||!edit)return
+  const f=fields(form),name=f.name.trim()
+  if(!name){show('Enter the employee’s name.');return}
+  if(!confirm){show('');review(true);return}
+  wait(true)
+  try{
+   const result=demo?savePracticeStaff(edit.id,name,f.pin):(await supabase.functions.invoke('parlour',{headers:{Authorization:'Bearer '+token},body:{mode:'owner',employee:{name,id:edit.id},pin:f.pin}})).data?.team
+   if(!result)throw Error()
+   update(result);change(null);show('Code saved for '+name+'.')
+  }catch{review(false);show('Could not save. Check the connection and use a unique staff code.')}finally{wait(false)}
  }
- return <><button onClick={()=>request()}><Users/>Load employee list</button>
- {demo?null:<form className="stack" onSubmit={e=>{e.preventDefault();const f=fields(e.currentTarget);e.currentTarget.reset();void request(f)}}>
- <label>Employee<select name="staff"><option value="">New employee</option>{team.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
- <label>Employee name<input name="name" required/></label><Pin/><button>Save or replace code</button></form>}
- <p>{msg}</p></>
+ return <>
+ {msg&&<p role="status">{msg}</p>}
+ {edit?<form className="stack" onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}}>
+ <label>Employee name<input name="name" required maxLength={60} defaultValue={edit.name} readOnly={confirm||!!edit.id}/></label>
+ <label>New staff code<input name="pin" autoComplete="new-password" type="password" inputMode="numeric" pattern="[0-9]{4}" required maxLength={4} readOnly={confirm}/></label>
+ {confirm&&<p className="notice">{edit.id?'Replace the current code? The old code will stop working.':'Add this employee with the new code?'}</p>}
+ <button className="handover" disabled={loading}>{confirm?'Confirm':edit.id?'Replace code':'Add employee'}</button>
+ <button type="button" disabled={loading} onClick={()=>confirm?review(false):change(null)}>{confirm?'Back':'Cancel'}</button></form>:
+ <><button className="handover" disabled={loading} onClick={()=>change({id:'',name:''})}><Users/>Add employee</button>
+ <small>{demo?'Practice codes only. Use fictional details.':'Reports use the permanent staff ID. Forgotten codes can be replaced here.'}</small>
+ {team.map(x=><div key={x.id} className="between attendance"><span><b>{x.name}</b><small>{staffRef(x.id)}{demo?' · Practice code '+x.code:''}</small></span><button onClick={()=>change(x)}>Reset code</button></div>)}</>}
+ </>
 }

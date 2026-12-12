@@ -4,12 +4,26 @@ export const demo=import.meta.env.VITE_REHEARSAL==='yes'
 export const guest:Actor={id:'web',name:'Online',role:'public'}
 export const people:Actor[]=[{id:'a',name:'Sam Jacobs',role:'owner'},{id:'b',name:'Mia Peters',role:'staff'},{id:'c',name:'Leah Adams',role:'staff'},{id:'d',name:'Theo Daniels',role:'staff'},{id:'e',name:'Nandi Jacobs',role:'staff'}]
 const codes=['1042','2386','3725','5831','6947']
-export function operator(code:string){
- const person=people[codes.indexOf(code)]
- if(!person)throw Error('Check your four-digit staff code.')
- return {...person,role:'staff' as const}
+const teamKey='groomers:practice:staff:v5'
+type PracticeEmployee={id:string,name:string,code:string}
+export function practiceStaff():PracticeEmployee[]{
+ const value=localStorage.getItem(teamKey)
+ return value?JSON.parse(value):people.map((p,i)=>({id:p.id,name:p.name,code:codes[i]}))
 }
-export const cache='groomers:rehearsal:v7'
+export function savePracticeStaff(id:string,name:string,code:string){
+ const team=practiceStaff()
+ if(!demo||!name.trim()||!/^\d{4}$/.test(code)||team.some(x=>x.code===code&&x.id!==id))throw Error('Use a unique four-digit practice code.')
+ if(id&&!team.some(x=>x.id===id))throw Error('Select an employee.')
+ const next=[...team.filter(x=>x.id!==id),{id:id||uid(),name,code}]
+ localStorage.setItem(teamKey,JSON.stringify(next))
+ return next
+}
+export function operator(code:string){
+ const person=practiceStaff().find(x=>x.code===code)
+ if(!person)throw Error('Check your four-digit staff code.')
+ return {id:person.id,name:person.name,role:'staff' as const}
+}
+export const cache='groomers:rehearsal:v8'
 export function seed():Diary{
  const d=day(),tomorrow=plus(d,new Date(d).getUTCDay()===6?2:1)
  const hours=['08:00','17:00']
@@ -30,18 +44,19 @@ export function seed():Diary{
   return v
  }
  visit('Zach','Kelly Adams','Golden retriever',2,'08:00','Here','Sensitive skin · own shampoo').note='Please leave his tail fluffy.'
- visit('Bella','Nadia Jacobs','Toy poodle',0,'08:00','Ready')
+ visit('Bella','Nadia Jacobs','Toy poodle',0,'08:00','Ready').readyAt=new Date(at(d,'09:20')).toISOString()
  visit('Milo','Luke Daniels','Jack Russell',3,'08:30','Here')
  visit('Luna','Megan Peters','Spaniel',1,'09:30','Booked','Nervous around dryers')
  visit('Archie','Tara Williams','Dachshund',3,'10:00','Booked')
  visit('Daisy','Chloe Daniels','Maltese',0,'10:30','Booked')
  visit('Toby','Neil Smith','Border collie',4,'11:00','Booked')
  visit('Ollie','Anika Naidoo','Labrador',2,'08:30','Request','None reported',tomorrow)
- visit('Poppy','Ben Jacobs','Maltese',0,'10:00','Request','Check with owner',tomorrow)
+ visit('Poppy','Ben Jacobs','Maltese',0,'10:00','Request','Unknown',tomorrow)
  s.visits[2].behaviour='Caution';s.visits[3].behaviour='Nervous';s.visits[3].coatReport='Some knots'
  s.visits[7].callback='yes';s.visits[8].behaviour='Unsure'
  // Entirely fictional, repeatable shop days. All reports read these underlying records.
- const first=plus(d.slice(0,7)+'-01',-1).slice(0,7)+'-01'
+ const previous=plus(d.slice(0,7)+'-01',-1).slice(0,7)+'-01'
+ const first=plus(previous,-1).slice(0,7)+'-01'
  const names=['Lola','Winston','Nova','Charlie','Teddy','Biscuit','Penny','Coco','Scout','Duke','Ruby','Birdie','Pepper','Archie','Lucky','Shadow','Zola','Zach','Jasper','Finn']
  const breeds=['Maltese','Spaniel','Labrador','Poodle','Dachshund','Jack Russell']
  const clients=['Jo Adams','Maya Daniels','Tara Smith','Jade Jacobs','Noah Meyer','Eli Peters','Jamie Brown','Ava Hart']
@@ -52,6 +67,7 @@ export function seed():Diary{
   const dow=new Date(date).getUTCDay()
   if(!dow)continue
   const sat=dow===6,m=date.slice(0,7),iso=(t:string)=>new Date(at(date,t)).toISOString()
+  if(date===previous)n=0
   n++
   const team=people.filter((_,i)=>i===1||((n+i)%5!==0&&(!sat||(i+n)%4!==0)))
   const targets=s.planned[m]??={}
@@ -65,15 +81,15 @@ export function seed():Diary{
    s.shifts.push({id:uid(),staff:p.id,name:p.name,start:iso(clock(start)),end:iso(clock(close+(p.id==='b'?12:early?-90:late?45:0))),reason:early?'Leaving early · appointment':late?'Stayed for a late collection':'End of shift'})
   }
   s.entries.push({id:uid(),kind:'Float',amount:30000,at:iso('07:50'),method:'',reason:'',by:opener.name,visit:''})
-  const dogs=sat?6+n%3:10+n*7%6
+  const dogs=(sat?6+n%3:10+n*7%6)-(date<previous?1:0)
   for(let i=0;i<dogs;i++){
    const svc=(n+i*3)%7<3?3:(n+i)%9===0?4:(n+i)%3
    const start=Math.min(480+Math.floor(i/2)*60,close-s.services[svc].mins-15)
    const ix=(n*3+i)%names.length
    const who=team[(n+i)%team.length]
    const v=visit(names[ix],clients[(i+n)%clients.length],breeds[(ix+i)%breeds.length],svc,clock(start),'Collected','None reported',date)
-   v.phone='000'+String(1000000+s.visits.length)
-   v.groomer=who.name;v.reviewed=who.name;v.left=iso(clock(start+v.mins+10))
+   v.created=iso('07:50');v.phone='000'+String(1000000+s.visits.length)
+   v.groomer=who.name;v.reviewed=who.name;v.readyAt=iso(clock(start+v.mins));v.left=iso(clock(start+v.mins+10))
    v.transport=i%6===2?'Deliver':'None';v.collector=v.client
    v.cut=svc<3?i%2?'Summer cut':'Trim & tidy':''
    v.done=v.cut||v.title;v.breakdown=quote(s,s.services[svc],v).lines;v.workItems=v.breakdown.slice(1).map(x=>x.name)
@@ -96,6 +112,7 @@ export function seed():Diary{
  s.entries.push({id:uid(),kind:'Expense',category:'Cleaning',amount:8500,method:'Card',reason:'Laundry liquid',at:new Date(at(d,'09:30')).toISOString(),by:'Mia Peters',staff:'b',visit:''})
  s.entries.sort((a,b)=>a.at.localeCompare(b.at))
  s.shifts.push({id:uid(),staff:'b',name:'Mia Peters',start:new Date(at(d,local().slice(-5)<'07:45'?local().slice(-5):'07:45')).toISOString()})
+ for(const entry of s.entries)entry.staff??='b'
  return s
 }
 export function openingSample(){
@@ -103,8 +120,9 @@ export function openingSample(){
  s.entries=s.entries.filter(x=>x.at.slice(0,10)!==day())
  s.shifts=s.shifts.filter(x=>x.end)
  for(const v of s.visits)if(v.date===day()){
-  v.status='Booked';delete v.checked;delete v.arrival;delete v.done;delete v.reviewed;delete v.products;delete v.groomer
+  v.status='Booked';delete v.checked;delete v.arrival;delete v.done;delete v.readyAt;delete v.reviewed;delete v.products;delete v.groomer
  }
+ for(const entry of s.entries)entry.staff??='b'
  return s
 }
 export function fromCache():Diary{
