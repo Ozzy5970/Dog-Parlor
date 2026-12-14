@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.106.1'
-import {apply,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
+import {apply,instant,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
 import type {Actor,Diary} from '../_shared/diary.ts'
 
 const origins=['https://groomersdogparlour.co.za','https://www.groomersdogparlour.co.za',Deno.env.get('DIARY_STAGING_ORIGIN')].filter(Boolean)
@@ -32,6 +32,7 @@ Deno.serve(async req=>{
   if(!business)return fail('Booking is unavailable. Please call the parlour.')
   if(mode==='owner'&&actor.role!=='owner')return fail('Only the owner can sign in here.')
   if(actor.role==='owner'&&mode==='staff')return fail('Use the shared staff account on this tablet.')
+  if(actor.role==='owner'&&(beginBooking||instant(command?.action)||['Book','Clock','Checkout','Payment','Pay family'].includes(command?.action)))return fail('Use the staff diary for this action.')
   const authActor=actor
   if(!web&&employee&&actor.role!=='owner')return fail('Owner login required.')
   // A booking starts with a code. Return a short-lived, signed authorisation
@@ -43,7 +44,9 @@ Deno.serve(async req=>{
    const secret=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
    return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',secret,encoder.encode(value))),x=>x.toString(16).padStart(2,'0')).join('')
   }
-  const needCode=authActor.role==='staff'&&(beginBooking||command&&command.action!=='Book')
+  const quick=command&&instant(command.action)
+  if(quick&&authActor.role==='staff')actor={...authActor,name:'Work tablet'}
+  const needCode=authActor.role==='staff'&&(beginBooking||command&&command.action!=='Book'&&!quick)
   if(!web&&(employee||needCode)){
    let digest=null
    if(!employee?.list){

@@ -54,13 +54,11 @@
 .gp .pickers select{font:650 14px/1.4 Arial,sans-serif;padding:8px 21px 8px 4px;background-position:right 7px center;min-height:42px;background-size:10px}
 .gp .openDaily{margin-top:auto;width:100%}
 .gp .teamMeta{font-size:15px;color:#545b60;font-weight:600}
-.gp .staffLine{display:grid;grid-template-columns:2fr .75fr 1.05fr 1.1fr 25px;align-items:center;text-align:left;gap:12px;border:none;border-top:1px solid #ececea;border-radius:0;width:100%;padding:14px 4px;font-size:16px}
+.gp .staffLine{display:grid;grid-template-columns:2fr .9fr 1.1fr 25px;align-items:center;text-align:left;gap:12px;border:none;border-top:1px solid #ececea;border-radius:0;width:100%;padding:14px 4px;font-size:16px}
 .gp .colTitles{font-size:14px;color:#656975;font-weight:650;margin-top:16px;border:none}
 .gp .personName{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
 .gp .avatar{display:grid;place-items:center;flex:none;font:750 14px/1.2 Arial,sans-serif;width:43px;height:43px;border-radius:50%}
 .gp .personName small{font-size:13px;color:#965219;margin:3px 0 0}
-.gp .planBar>span{display:block;height:6px;width:min(150px,95%);background:#efefec;border-radius:10px;margin-top:6px}
-.gp .planBar i{display:block;background:#469578;height:100%;border-radius:10px}
 .gp .shiftRow{border-bottom:1px solid #e3e6e1;padding:4px 0 12px}
 .gp .shiftRow button{min-height:42px;padding:8px 10px}
 .gp .endReport{display:flex;align-items:center;justify-content:space-between;margin:23px 0;color:#5c605d;gap:12px}
@@ -93,7 +91,7 @@
 .gp .plot button b,.gp .plot button span{font-size:10px;letter-spacing:-.045em}
 .gp .plot button b{white-space:normal;word-break:normal}
 .gp .compareRow{font-size:13px}
-.gp .staffLine{grid-template-columns:1.4fr .6fr 1fr 1fr 14px;gap:5px;font-size:12px}
+.gp .staffLine{grid-template-columns:1.6fr .7fr 1fr 14px;gap:5px;font-size:12px}
 .gp .colTitles{align-items:end}
 .gp .personName{gap:4px}
 .gp .personName .avatar{display:none}

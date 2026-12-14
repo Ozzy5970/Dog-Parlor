@@ -9,14 +9,14 @@ import {supabase} from '../lib/supabase'
 export type Save=(c:Command,token?:string)=>Promise<boolean>
 import {fields,nice} from './format'
 const cuts=['Discuss with groomer','Same as last time','Summer cut','Trim & tidy','Light trim','Half length','Typical breed groom','Scissor cut all over','Custom cut']
+const serviceName=(name:string)=>name.replace(/^(?:small|medium|large|big) dog full groom$/i,'Full groom')
 const description:Record<string,string>={'Summer cut':'Short all over with tidy feet and a hygiene trim.','Trim & tidy':'Keep the length and neaten the face, feet and under the tail.','Light trim':'Just a little off the ends.','Half length':'Leave about half the current length.'}
 export function DayCheck({s,date,skip}:{s:Diary,date:string,skip:string[]}){
- const [now]=useState(Date.now)
- const list=s.visits.flatMap(x=>x.original?[x,{...x,...x.original,id:x.id+'-held',status:'Booked' as const,proposed:false}]:[x]).filter(x=>x.date===date&&!skip.includes(x.id)&&(['Booked','Here','Ready','With driver'].includes(x.status)||holds(x,now))).sort((a,b)=>a.time.localeCompare(b.time))
- const h=s.hours[new Date(date+'T12:00Z').getUTCDay()]
+ const now=Date.now()
+ const list=s.visits.filter(x=>!skip.includes(x.id)).flatMap(x=>x.original&&holds(x,now)?[x,{...x,...x.original,id:x.id+'-held',status:'Booked' as const,proposed:false}]:[x.original?{...x,...x.original,status:'Booked' as const}:x]).filter(x=>x.date===date&&(['Booked','Here','Ready','With driver'].includes(x.status)||holds(x,now))).sort((a,b)=>a.time.localeCompare(b.time))
  const blocks=s.blocks.filter(x=>Date.parse(x.from)<at(plus(date,1))&&Date.parse(x.to)>at(date))
+ if(!list.length)return <small>0 other dogs</small>
  return <details><summary><CalendarDays size={18}/>View {nice(date)} · {list.length} other {list.length===1?'dog':'dogs'}</summary>
- <p>{h?h.join(' – '):'Closed'} · Up to {s.limit} dogs at a time</p>
  {blocks.length>0&&<p>There are blocked times on this date.</p>}
  {list.map(x=><div className="between attendance" key={x.id}><b>{x.time} · {x.name}</b><span>{x.mins} min · {x.proposed?'Awaiting reply':x.status}</span></div>)}
  </details>
@@ -67,7 +67,7 @@ function ServicePicker({s,dog,change,web}:{s:Diary,dog:Dog,change:(patch:Partial
  return <>
  {web?<label>Service<select required value={dog.service} onChange={e=>select(e.target.value)}><option value="">Choose a service</option>
  {services.map(x=><option key={x.id} value={x.id}>{x.name} · {money(x.price)}</option>)}</select></label>:
- <div className="cards">{services.map(x=><button key={x.id} type="button" className={x.id===dog.service?'selected':''} aria-pressed={x.id===dog.service} onClick={()=>{if(x.id!==dog.service)select(x.id)}}><b>{x.name}</b><strong>{money(x.price)}</strong><small>{x.mins} min</small></button>)}</div>}
+ <div className="cards">{services.map(x=><button key={x.id} type="button" className={x.id===dog.service?'selected':''} aria-pressed={x.id===dog.service} onClick={()=>{if(x.id!==dog.service)select(x.id)}}><b>{serviceName(x.name)}</b><strong>{money(x.price)}</strong><small>{x.mins} min</small></button>)}</div>}
  {sv&&!basic&&<label>Cut<select value={dog.cut} onChange={e=>change({plan:'',cut:e.target.value})}>{[...new Set([...cuts,dog.cut])].filter(Boolean).map(x=><option key={x}>{x}</option>)}</select></label>}
  {sv&&!basic&&<div className="includedNote">{description[dog.cut]} {included.length>0&&<span>Included · {included.map(x=>x==='Nails'?'Nail trim':x).join(', ')}</span>}</div>}
  </>
@@ -105,19 +105,23 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  <label>Mobile number<input name="phone" type="tel" defaultValue={previous?.phone} required maxLength={22}/></label></div>
  <label>Email (optional)<input name="email" type="email" defaultValue={previous?.email}/></label>
  {dogs.map((dog,i)=><div className="block stack" key={i}>
- <div className="between"><h3>{dog.name||'Dog '+(i+1)}</h3>{dogs.length>1&&<button type="button" onClick={()=>set(dogs.filter((_,j)=>j!==i))}><Trash2 size={16}/> Remove</button>}</div>
+ {dogs.length>1&&<div className="between"><h3>Dog {i+1}</h3><button type="button" onClick={()=>set(dogs.filter((_,j)=>j!==i))}><Trash2 size={16}/> Remove</button></div>}
  <div className="two"><label>Dog’s name<input required maxLength={60} value={dog.name} onChange={e=>update(i,{name:e.target.value})}/></label>
  <label>Breed<input required value={dog.breed} onChange={e=>update(i,{breed:e.target.value})}/></label></div>
- <div className="stack"><label>Size<select value={dog.size} onChange={e=>update(i,{size:e.target.value,plan:'',service:'',extras:'',cut:cuts[0]})}>{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
+ <div className="stack"><label>Size<select value={dog.size} onChange={e=>{
+  const size=e.target.value,current=s.services.find(x=>x.id===dog.service)
+  const match=current&&s.services.find(x=>x.active&&['','All',size].includes(x.size)&&serviceName(x.name)===serviceName(current.name))
+  update(i,{size,plan:'',service:match?.id||'',extras:'',cut:match?dog.cut:cuts[0]})
+ }}>{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
  <ServicePicker s={s} web={web} dog={dog} change={obj=>update(i,obj)}/></div>
  {!web&&<Plan dog={dog} s={s} change={obj=>update(i,obj)}/>}
- <Questions dog={dog} change={obj=>update(i,obj)}/>
+ <Questions dog={dog} online={web} change={obj=>update(i,obj)}/>
  <label>Instructions for the groomer {dog.cut==='Custom cut'?'':'(optional)'}<textarea required={dog.cut==='Custom cut'} value={dog.note} placeholder="Please leave the tail and paws fluffy…" onChange={e=>update(i,{note:e.target.value})}/></label>
  <label>Medical conditions, allergies or handling concerns<select required value={dog.care==='None reported'||dog.care==='Unknown'?dog.care:dog.care?'Yes':''} onChange={e=>update(i,{care:e.target.value==='Yes'?' ':e.target.value})}><option value="">Please choose</option><option>None reported</option><option>Yes</option><option value="Unknown">Discuss at drop-off</option></select></label>
  {dog.care&&!['None reported','Unknown'].includes(dog.care)&&<label>Care details<textarea required value={dog.care} onChange={e=>update(i,{care:e.target.value||' '})}/></label>}
  </div>)}
  {dogs.length<5&&<button type="button" onClick={()=>set([...dogs,blank])}><Plus/>Add another dog</button>}
- <label>Transport<select value={transport} name="transport" onChange={e=>setTransport(e.target.value)}><option value="None">I’ll drop off and collect</option><option value="Collect">Collect from home</option><option value="Deliver">Deliver home</option><option value="Both">Collect and deliver</option></select></label>
+ <label>Transport<select value={transport} name="transport" onChange={e=>setTransport(e.target.value)}><option value="None">{web?'I’ll drop off and collect':'Drop and collect'}</option><option value="Collect">Collect from home</option><option value="Deliver">Deliver home</option><option value="Both">Collect and deliver</option></select></label>
  {transport!=='None'&&<label>Address and preferred time · subject to confirmation<textarea required name="address" defaultValue={previous?.address}/></label>}
  <Times s={s} web={web} date={when} setDate={setDate} ids={dogs.map(x=>x.service)}/>
  <div className="between"><b>Service estimate</b><b>{money(estimate)}</b></div>

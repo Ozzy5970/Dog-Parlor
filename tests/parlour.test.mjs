@@ -114,3 +114,29 @@ test('A removed employee loses access and old shifts remain visible to managemen
   assert.equal(dbState.shifts.length,1)
  }finally{dbState=original}
 })
+
+test('Tablet shortcuts need an open day and cannot bypass payment or access management',async()=>{
+ const before=dbState
+ try{
+  const id=uid(),at=new Date().toISOString()
+  dbState={...s,requiresOpening:true,visits:[{id,status:'Here',checked:true,price:35000,date:day(),name:'Milo'}],entries:[{id:uid(),kind:'Float',amount:30000,at}],shifts:[{staff:'sam',name:'Sam Jacobs',id:uid(),start:at}]}
+  const body={mode:'staff',rev:0,command:{key:uid(),action:'Mark ready',id}}
+  assert.ok((await send(body)).message)
+  assert.equal((await send(body,'staff')).state.visits[0].status,'Ready')
+  assert.equal((await send(body,'staff')).state.rev,1)
+  assert.equal(dbState.events.at(-1).by,'Work tablet')
+  assert.equal(dbState.events.at(-1).onDuty[0].id,'sam')
+  for(const action of ['Hand over','Checkout','Payment','Reopen']){
+   const res=await send({mode:'staff',rev:1,command:{key:uid(),id,action}},'staff')
+   assert.ok(res.message)
+  }
+  assert.ok((await send({mode:'owner',pin:'1042'},'staff')).message)
+  assert.equal(dbState.rev,1)
+ }finally{dbState=before}
+})
+test('Management login cannot replace the owner’s personal staff code on the floor',async()=>{
+ for(const action of ['Book','Clock','Checkout','Payment','Pay family','Hand over','Mark ready']){
+  const result=await send({mode:'owner',command:{action,key:uid()},rev:dbState.rev},'owner')
+  assert.match(result.message,/staff diary/)
+ }
+})

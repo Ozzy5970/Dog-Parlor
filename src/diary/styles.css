@@ -388,3 +388,18 @@ body:has(.gp dialog[open]){overflow:hidden}
 .gp .monthDetails{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0;align-items:start}
 .gp .monthDetails details{margin:0}
 @media(max-width:720px){.gp .monthDetails{grid-template-columns:1fr}}
+
+/* Checkout on the shared tablet */
+.gp .bill{display:grid;gap:10px}
+.gp .bill p{margin:0;color:#54645f;line-height:1.45}
+.gp .bill h3{font-size:24px;margin:0}
+.gp .bill .between{flex-wrap:wrap;gap:6px 12px}
+.gp .billTotal{border-top:1px solid #d7e1de;padding-top:8px}
+.gp .correction{padding:14px;background:#f4f6f5;border-radius:14px}
+.gp .balance{font-size:22px;color:#195641}
+.gp .tenders{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.gp .tenders button[aria-pressed=true]{background:#dcf3ea;color:#15513c;border-color:#216952;box-shadow:inset 0 0 0 1px #216952}
+.gp .toast:has(button){display:flex;align-items:center;gap:12px;padding:6px 8px 6px 18px;width:max-content;max-width:94vw}
+.gp .toast button{color:white;border:none;background:#ffffff24;min-height:44px}
+.gp .panel[aria-label="Staff code"]{max-width:350px}
+.gp .pinError{color:#9c3126;font-size:15px;font-weight:600;line-height:1.4;padding:7px 40px 7px 0}

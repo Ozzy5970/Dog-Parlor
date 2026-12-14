@@ -4,6 +4,7 @@ export type Actor={id:string,name:string,role:'owner'|'staff'|'public'}
 export type Service={included?:string[],id:string,name:string,price:number,mins:number,active:boolean,size:string}
 export type Dog={plan?:string,coatReport?:string,behaviour?:string,callback?:string,extras?:string,name:string,breed:string,size:string,cut:string,note:string,care:string,service:string,pet:string}
 export type Visit=Dog & {
+ quick?:{key:string,action:string,at:string},
  breakdown?:{name:string,amount:number}[],proposed?:boolean,original?:{date:string,time:string},id:string,group:string,client:string,phone:string,email:string,address:string,transport:string,
  date:string,time:string,mins:number,title:string,price:number,status:'Request'|'Booked'|'Here'|'Ready'|'Collected'|'Cancelled'|'No show'|'Expired'|'With driver',
  created:string,arrival?:string,left?:string,alerted?:string,done?:string,groomer?:string,products?:string,
@@ -11,12 +12,12 @@ export type Visit=Dog & {
 }
 export type Option={id:string,name:string,price:number|null}
 export type ExpenseEdit={at:string,by:string,staff:string,changes:string[]}
-export type Entry={advance?:boolean,edits?:ExpenseEdit[],settled?:boolean,updatedBy?:string,updatedAt?:string,linked?:string,receipt?:string,category?:string,staff?:string,id:string,visit:string,kind:'Payment'|'Refund'|'Extra'|'Discount'|'Expense'|'Return'|'Float'|'Close'|'Reopen',amount:number,method:string,reason:string,by:string,at:string}
+export type Entry={amendment?:{from:number,to:number},advance?:boolean,edits?:ExpenseEdit[],settled?:boolean,updatedBy?:string,updatedAt?:string,linked?:string,receipt?:string,category?:string,staff?:string,id:string,visit:string,kind:'Payment'|'Refund'|'Extra'|'Discount'|'Expense'|'Return'|'Float'|'Close'|'Reopen',amount:number,method:string,reason:string,by:string,at:string}
 export type Shift={id:string,staff:string,name:string,start:string,end?:string,reason?:string}
 export type Supply={id:string,item:string,quantity:string,by:string,at:string,bought?:string,completedBy?:string,completedStaff?:string,expense?:string,removed?:string}
 export type Diary={retired?:string[],supplies?:Supply[],planned?:Record<string,Record<string,number>>,pauseUntil?:string,options?:Option[],signed?:Record<string,{by:string,at:string,staff?:string}>,onDuty?:number,requiresOpening?:boolean,rev:number,services:Service[],visits:Visit[],entries:Entry[],shifts:Shift[],limit:number,notice:number,interval:number,advance:number,paused:boolean,wa:string,
  contact?:{address:string,phone:string,email:string},hours:Record<string,string[]>,blocks:{from:string,to:string,reason?:string,by?:string,staff?:string}[],
- events:{visits?:string[],work?:string,staff?:string,details?:string,at:string,by:string,action:string,id:string,reason:string}[]}
+ events:{onDuty?:{id:string,name:string}[],visits?:string[],work?:string,staff?:string,details?:string,at:string,by:string,action:string,id:string,reason:string}[]}
 export type Fields=Record<string,string>
 export type Command={action:string,id?:string,fields?:Fields,dogs?:Dog[],key:string}
 export const uid=()=>crypto.randomUUID()
@@ -134,6 +135,9 @@ export function cents(x:string){
  demand(/^\d{1,7}([.,]\d{1,2})?$/.test(x),'Enter a valid rand amount with at most two decimal places.')
  return Math.round(Number(x.replace(',','.'))*100)
 }
+export function instant(action:string){
+ return action==='Mark ready'||action==='Hand over'||action==='Undo status'
+}
 export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
  const s=structuredClone(before),f=c.fields||{},id=c.id||'',op=c.action
  const owner=a.role==='owner',web=a.role==='public',iso=new Date(now).toISOString(),today=day(now)
@@ -154,12 +158,15 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
  const shift=s.shifts.find(x=>!x.end&&x.staff===a.id)
  const working=s.shifts.some(x=>!x.end&&stamp(x.start).startsWith(today))
  if(a.role==='staff')demand(!s.retired?.includes(a.id),'This staff code is inactive.')
- if(s.requiresOpening&&!web){
+ const quick=instant(op)
+ const onDuty=s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(today)&&!s.retired?.includes(x.staff)).map(x=>({id:x.staff,name:x.name}))
+ if(quick)demand(!web&&onDuty.length&&till.opening&&!till.closed,'Clock in and open the till first.')
+ if(s.requiresOpening&&!web&&!quick){
   if(a.role==='staff'&&!['Clock','Float','Review month','Reopen month'].includes(op))demand(shift&&stamp(shift.start).startsWith(today),'Use the code of a clocked-in employee.')
   if(a.role==='staff'&&!['Clock','Float','Review month','Reopen month'].includes(op))demand(till.opening,'Count the opening float first.')
   if(op==='Float')demand(shift&&stamp(shift.start).startsWith(today),'Clock in before opening the till.')
   if(['Expense','Return','Close','Pause'].includes(op))demand(shift&&stamp(shift.start).startsWith(today),'Use the code of a clocked-in employee.')
-  if(['Arrive','Payment','Collect','Pay family','Expense','Update expense','Return','Close','Refund','Dispatch'].includes(op)){
+  if(['Checkout','Mark ready','Arrive','Payment','Collect','Pay family','Expense','Update expense','Return','Close','Refund','Dispatch'].includes(op)){
    demand(working&&till.opening,'Clock in and count the opening float first.')
    demand(!till.closed,'The till is closed. Ask the owner to reopen it.')
   }
@@ -242,11 +249,6 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    else if(op==='Bought'){row.bought=iso;row.completedBy=a.name;row.completedStaff=a.id}
    else{demand(!row.expense&&!s.signed?.[stamp(row.bought!).slice(0,7)],'This purchase is linked to an expense or a signed month.');delete row.completedStaff;demand(!s.supplies.some(x=>!x.removed&&!x.bought&&x.item.toLowerCase()===row.item.toLowerCase()),'Already on the list.');delete row.bought;delete row.completedBy}
   }
- }else if(op==='Plan hours'){
-  requireOwner()
-  demand(/^\d{4}-(0[1-9]|1[0-2])$/.test(f.month)&&!s.signed?.[f.month]&&s.shifts.some(x=>x.staff===id),'Select a staff member and an open month.')
-  demand(/^\d{1,3}([.]\d{1,2})?$/.test(f.hours)&&Number(f.hours)<=744,'Check planned hours.')
-  s.planned??={};s.planned[f.month]??={};s.planned[f.month][id]=Math.round(Number(f.hours)*60)
  }else if(op==='Clock'){
   demand(['in','out'].includes(f.direction),'Choose clock in or clock out.')
   const open=s.shifts.find(x=>x.staff===a.id&&!x.end)
@@ -341,6 +343,48 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   const update={included,price:cents(f.price),mins:+f.mins,name:f.name.trim(),active:f.active==='yes',size:f.size}
   if(service)Object.assign(service,update)
   else s.services.push({id:uid(),...update})
+ }else if(quick){
+  demand(v,'Visit missing. Refresh the diary.')
+  if(op==='Undo status'){
+   const last=v.quick
+   demand(last&&last.key===f.key&&now>=Date.parse(last.at)&&now-Date.parse(last.at)<=15000&&stamp(last.at).startsWith(today),'This action can no longer be undone.')
+   if(last.action==='Hand over'){
+    demand(v.status==='Collected'&&s.visits.filter(onSite).length<s.limit,'Check the current status and available space.')
+    v.status='Ready';delete v.left
+   }else{
+    demand(v.status==='Ready'&&!v.done,'Check the current status.')
+    v.status='Here';delete v.readyAt
+   }
+   delete v.quick
+  }else{
+   if(op==='Mark ready'){
+    demand(v.status==='Here','This dog is no longer in care.')
+    demand(v.checked,'Review the changed care instructions first.')
+    v.status='Ready';v.readyAt=iso
+    if(f.contact==='called'||f.contact==='draft')v.alerted=iso
+   }else{
+    demand(v.status==='Ready'&&!['Both','Deliver'].includes(v.transport),'Check the handover or delivery status.')
+    demand(!v.legacy&&total(s,v).due===0,'Resolve the balance before handover.')
+    v.status='Collected';v.left=iso
+   }
+   v.quick={key:c.key,action:op,at:iso}
+  }
+ }else if(op==='Checkout'){
+  demand(v&&!v.legacy&&['Ready','With driver'].includes(v.status)&&!till.closed,'Review this visit and the till before taking payment.')
+  const {price,paid,due}=total(s,v)
+  demand(due>0&&f.expected===String(price)&&f.prepaid===String(paid),'Balance changed. Check the visit before taking payment.')
+  const revised=cents(f.total),amount=cents(f.amount)
+  demand(revised>=paid,'The new price is less than the amount already paid. Ask the owner about a refund.')
+  if(revised!==price){
+   why()
+   demand(reason.length<=160,'Please shorten the reason.')
+   s.entries.push({id:uid(),visit:id,kind:revised<price?'Discount':'Extra',amount:Math.abs(revised-price),method:'',reason,amendment:{from:price,to:revised},by:a.name,staff:a.id,at:iso})
+  }
+  demand(amount<=revised-paid&&(amount>0||revised===paid),'Check the payment against the balance.')
+  if(amount){
+   demand(['Cash','Card','EFT'].includes(f.method),'Select the payment method.')
+   s.entries.push({id:c.key,visit:id,kind:'Payment',amount,method:f.method,reason:'',by:a.name,staff:a.id,at:iso})
+  }
  }else if(op==='Update expense'){
   const original=till.items.find(x=>x.kind==='Expense'&&x.id===id)
   demand(original&&!till.closed,'Select an expense from the open till.')
@@ -400,7 +444,13 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   s.entries.push({id:c.key,staff:a.id,advance:op==='Expense'&&f.advance==='yes'||undefined,category:op==='Expense'?f.category:undefined,receipt:op==='Expense'?f.receipt:undefined,linked:op==='Return'?id:undefined,visit:['Expense','Return','Float','Close','Reopen'].includes(op)?'':id,kind:op as Entry['kind'],amount,method,reason,at:iso,by:a.name})
  }else{
   demand(v,'Visit missing. Refresh the diary.')
-  if(op==='Accept'){
+  if(op==='Groom notes'){
+   demand(v.status==='Here'||v.status==='Ready','Check the visit status.')
+   const original=v.readyAt
+   signOff(v)
+   if(original)v.readyAt=original
+   v.status='Ready';delete v.quick
+  }else if(op==='Accept'){
    demand(v.status==='Request','This request has expired or changed.')
    const group=s.visits.filter(x=>x.group===v.group&&x.status==='Request')
    demand(fits(s,v.date,v.time,group.map(x=>x.mins),false,now,group.map(x=>x.id))||f.override==='yes'&&f.overrideReason?.trim(),space)
@@ -428,7 +478,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    demand(!f.coatReport||['Clear','Some knots','Matted','Unsure'].includes(f.coatReport),'Check the coat details.')
    demand(!f.callback||f.callback==='yes','Check the call request.')
    validatePlan(s,f.plan)
-   if(f.care!==v.care||(f.plan!==undefined&&f.plan!==v.plan)||v.cut!==f.cut||v.note!==f.note||(f.behaviour??v.behaviour)!==v.behaviour||(f.coatReport??v.coatReport)!==v.coatReport){v.checked=false;if(v.status==='Ready'){v.status='Here';v.done=undefined;v.readyAt=undefined;v.temper=undefined;v.coat=undefined}}
+   if(f.care!==v.care||(f.plan!==undefined&&f.plan!==v.plan)||v.cut!==f.cut||v.note!==f.note||(f.behaviour??v.behaviour)!==v.behaviour||(f.coatReport??v.coatReport)!==v.coatReport){v.checked=false;if(v.status==='Ready'){v.status='Here';delete v.quick;delete v.workItems;delete v.products;delete v.groomer;v.done=undefined;v.readyAt=undefined;v.temper=undefined;v.coat=undefined}}
    demand(!f.behaviour||['Friendly','Nervous','Caution','Unsure'].includes(f.behaviour),'Check the handling details.')
    demand(f.care?.trim()&&f.client?.trim()&&/^\d{10,15}$/.test(tel(f.phone)),'Check the contact and care details.')
    Object.assign(v,{plan:f.plan??v.plan,behaviour:f.behaviour??v.behaviour,coatReport:f.coatReport??v.coatReport,callback:f.callback??v.callback,cut:f.cut,care:f.care,note:f.note,client:f.client,phone:f.phone,address:f.address||'',driver:f.driver||''})
@@ -446,14 +496,14 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    checkCare(v);v.status='Here';v.arrival=iso
   }else if(op==='Soon'||op==='Ready'){
    demand(v.status==='Here','Check the current status.')
-   if(op==='Ready'){signOff(v);v.status='Ready'}
+   if(op==='Ready'){signOff(v);v.status='Ready';delete v.quick}
    if(op==='Soon'||f.contact==='called'||f.contact==='draft')v.alerted=iso
   }else if(op==='Dispatch'||op==='Collect'){
    demand(active(v),'This dog is not checked in.')
-   if(!v.done)signOff(v)
+   if(!v.done&&v.status==='Here')signOff(v)
    if(op==='Dispatch'){
     demand(v.status!=='With driver'&&['Both','Deliver'].includes(v.transport)&&f.driver?.trim(),'Confirm the driver.')
-    v.status='With driver';v.driver=f.driver
+    v.status='With driver';v.driver=f.driver;delete v.quick
    }else{
     demand(f.collector?.trim(),'Confirm who received the dog.')
     if(f.settle&&f.settle!=='Exception'){
@@ -466,7 +516,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
      requireOwner();why()
      v.exception={balance:total(s,v).due,by:a.name,staff:a.id,reason}
     }
-    v.status='Collected';v.left=iso;v.collector=f.collector
+    v.status='Collected';v.left=iso;v.collector=f.collector;delete v.quick
    }
   }else throw Error('Unknown action.')
  }
@@ -478,11 +528,11 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
  const beforeEdit=op==='Move'&&prior?'Previously '+prior.date+' '+prior.time:oldExpense?'Originally '+oldExpense.category+' · '+oldExpense.reason:op==='Edit'&&prior&&v?'Updated '+(['client','phone','address','cut','note','care','driver','callback','behaviour','coatReport','plan'] as const).filter(k=>prior[k]!==v[k]).join(', '):''
  const corrected=op==='Correct shift'?before.shifts.find(x=>x.id===id):undefined
  const oldTime=corrected?'Was '+stamp(corrected.start).replace('T',' ')+' to '+(corrected.end?stamp(corrected.end).replace('T',' '):'open')+', now '+f.start.replace('T',' ')+' to '+f.end.replace('T',' '):''
- const details=[detail,op==='Remove employee'&&f.name,beforeEdit,oldTime,op==='Add missed shift'&&f.start+' – '+f.end,f.state,f.quantity,f.item,f.hours,op==='Collect'&&f.settle,op==='Collect'&&f.collector,f.method,f.amount&&'R'+f.amount,f.direction,f.category,f.overrideReason&&'Override · '+f.overrideReason,f.minutes&&f.minutes+' min',f.actual&&'Spent R'+f.actual].filter(Boolean).join(' · ')
+ const details=[detail,op==='Checkout'&&f.expected!==String(cents(f.total))&&money(Number(f.expected))+' → '+money(cents(f.total)),op==='Remove employee'&&f.name,beforeEdit,oldTime,op==='Add missed shift'&&f.start+' – '+f.end,f.state,f.quantity,f.item,f.hours,op==='Collect'&&f.settle,op==='Collect'&&f.collector,f.method,f.amount&&'R'+f.amount,f.direction,f.category,f.overrideReason&&'Override · '+f.overrideReason,f.minutes&&f.minutes+' min',f.actual&&'Spent R'+f.actual].filter(Boolean).join(' · ')
  const record=op==='Accept'||op==='Move'?s.visits.filter(x=>x.group===v?.group):affected
- const work=v&&['Ready','Collect','Dispatch'].includes(op)?[v.groomer,v.done,...(v.workItems||[])].filter(Boolean).join(' / '):
+ const work=v&&['Ready','Collect','Dispatch','Groom notes'].includes(op)?[v.groomer,v.done,...(v.workItems||[])].filter(Boolean).join(' / '):
  v&&op==='Edit'&&prior?[prior.cut,prior.note,prior.plan?.replaceAll('|',', ')].join(' ')+' → '+[v.cut,v.note,v.plan?.replaceAll('|',', ')].join(' '):undefined
- s.events.push({visits:record.map(x=>x.id),work,action:op,id:id||f.month||c.key,by:a.name,staff:a.id,at:iso,reason,details})
+ s.events.push({onDuty:quick?onDuty:undefined,visits:record.map(x=>x.id),work,action:op,id:id||f.month||c.key,by:a.name,staff:a.id,at:iso,reason,details})
  return s
 }
 export function publicView(s:Diary){
@@ -547,15 +597,16 @@ export function monthly(s:Diary,month:string){
  const refunds=entries.filter(x=>x.kind==='Refund').reduce((n,e)=>n+e.amount,0)
  const expenses=entries.filter(x=>x.kind==='Expense'&&(!x.advance||x.settled))
  const shifts=s.shifts.filter(x=>stamp(x.start).startsWith(month)).sort((a,b)=>a.start.localeCompare(b.start))
- const team=[...new Set([...shifts.map(x=>x.staff),...Object.keys(s.planned?.[month]||{}).filter(id=>s.shifts.some(x=>x.staff===id))])].map(id=>{
+ const team=[...new Set(shifts.map(x=>x.staff))].map(id=>{
   const rows=shifts.filter(x=>x.staff===id)
   const minutes=Math.round(rows.reduce((n,x)=>n+(x.end?Date.parse(x.end)-Date.parse(x.start):0),0)/60000)
-  return {id,name:rows.at(-1)?.name||s.shifts.find(x=>x.staff===id)!.name,minutes,rows,planned:s.planned?.[month]?.[id],open:rows.filter(x=>!x.end),days:new Set(rows.map(x=>stamp(x.start).slice(0,10))).size}
+  return {id,name:rows.at(-1)!.name,minutes,rows,open:rows.filter(x=>!x.end),days:new Set(rows.map(x=>stamp(x.start).slice(0,10))).size}
  }).sort((a,b)=>a.name.localeCompare(b.name))
  const tasks=new Map<string,number>()
  for(const v of visits)for(const x of new Set(v.workItems||[]))tasks.set(x,(tasks.get(x)||0)+1)
  const purchases=(s.supplies||[]).filter(x=>x.bought&&stamp(x.bought).startsWith(month)).sort((a,b)=>a.bought!.localeCompare(b.bought!))
+ const amendments=entries.filter(e=>e.amendment)
  const unlinked=purchases.filter(x=>!x.expense)
  const missing=expenses.filter(x=>!x.receipt&&x.amount>entries.filter(r=>r.kind==='Return'&&r.linked===x.id).reduce((n,r)=>n+r.amount,0))
- return {unlinked,missing,purchases,closures:closures(s,month),days,visits,exceptions,pickups:completed.length-deliver,deliver,received,spent,refunds,expenses,team,tasks:[...tasks.entries()].sort((a,b)=>b[1]-a[1])}
+ return {amendments,unlinked,missing,purchases,closures:closures(s,month),days,visits,exceptions,pickups:completed.length-deliver,deliver,received,spent,refunds,expenses,team,tasks:[...tasks.entries()].sort((a,b)=>b[1]-a[1])}
 }

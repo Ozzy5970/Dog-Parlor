@@ -4,6 +4,12 @@ export const demo=import.meta.env.VITE_REHEARSAL==='yes'
 export const guest:Actor={id:'web',name:'Online',role:'public'}
 export const people:Actor[]=[{id:'a',name:'Sam Jacobs',role:'owner'},{id:'b',name:'Mia Peters',role:'staff'},{id:'c',name:'Leah Adams',role:'staff'},{id:'d',name:'Theo Daniels',role:'staff'},{id:'e',name:'Nandi Jacobs',role:'staff'}]
 const codes=['1042','2386','3725','5831','6947']
+// Rehearsal only. Real owner access is verified by Supabase Auth.
+export async function checkDemoPassword(password:string){
+ if(!demo||!password)return false
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password))
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')==='0d16c8e59a2d050c106e30bf3e2183c22bd594dbcd2f17067ad44a08bc457bb9'
+}
 const teamKey='groomers:practice:staff:v5'
 type PracticeEmployee={id:string,name:string,code:string}
 export function practiceStaff():PracticeEmployee[]{
@@ -20,7 +26,7 @@ export function savePracticeStaff(id:string,name:string,code:string){
 }
 export function operator(code:string){
  const person=practiceStaff().find(x=>x.code===code)
- if(!person)throw Error('Check your four-digit staff code.')
+ if(!person)throw Error('Incorrect code.')
  return {id:person.id,name:person.name,role:'staff' as const}
 }
 export const cache='groomers:rehearsal:v8'
@@ -61,17 +67,14 @@ export function seed():Diary{
  const breeds=['Maltese','Spaniel','Labrador','Poodle','Dachshund','Jack Russell']
  const clients=['Jo Adams','Maya Daniels','Tara Smith','Jade Jacobs','Noah Meyer','Eli Peters','Jamie Brown','Ava Hart']
  const clock=(minutes:number)=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
- s.planned={}
  let n=0
- for(let date=first;date<=d||date.slice(0,7)===d.slice(0,7);date=plus(date,1)){
+ for(let date=first;date<=d;date=plus(date,1)){
   const dow=new Date(date).getUTCDay()
   if(!dow)continue
-  const sat=dow===6,m=date.slice(0,7),iso=(t:string)=>new Date(at(date,t)).toISOString()
+  const sat=dow===6,iso=(t:string)=>new Date(at(date,t)).toISOString()
   if(date===previous)n=0
   n++
   const team=people.filter((_,i)=>i===1||((n+i)%5!==0&&(!sat||(i+n)%4!==0)))
-  const targets=s.planned[m]??={}
-  for(const p of team)targets[p.id]=(targets[p.id]||0)+(sat?300:540)
   if(date>=d)continue
   const opener=people[1]
   const close=sat?780:1020

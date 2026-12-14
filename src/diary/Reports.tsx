@@ -109,6 +109,9 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  </section>
  </div>
  {days.some(d=>d.outstanding>0)&&<button className="attention" onClick={()=>view('costs')}><TriangleAlert/>Shopping cash to settle · {amount(days.reduce((n,d)=>n+d.outstanding,0))}<ChevronRight/></button>}
+ {data.amendments.length>0&&<section className="reportCard"><details><summary>Price changes at payment ({data.amendments.length})</summary>
+ {data.amendments.map(e=><div className="entry" key={e.id}><div className="between"><b>{s.visits.find(x=>x.id===e.visit)?.name}</b><b>{amount(e.amendment!.from)} → {amount(e.amendment!.to)}</b></div>
+ <p>{e.reason}</p><small>{stamp(e.at).replace('T',' ')} · {responsible(e)}</small></div>)}</details></section>}
  <section className="reportCard monthDetails">
  <details><summary>Shopping list purchases ({data.purchases.length})</summary>
  {data.purchases.map(x=><div className="between entry" key={x.id}><span><b>{x.item}</b> · {x.quantity}<small>{nice(stamp(x.bought!).slice(0,10))} · {x.completedBy}</small></span>
@@ -120,10 +123,10 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  </section>
  <section className="reportCard peopleTable">
  <div className="between"><h2>Staff attendance</h2><button disabled={!team.length||exporting||offline} onClick={()=>download('attendance')}><Download/>Attendance PDF</button></div>
- <div className="staffLine colTitles"><span>Employee</span><span>Days in</span><span>Hours worked</span><span>Projected hours</span><span/></div>
+ <div className="staffLine colTitles"><span>Employee</span><span>Days in</span><span>Hours worked</span><span/></div>
  {team.map((x,i)=><button key={x.id} className="staffLine" onClick={()=>profile(x.id)}>
  <span className="personName"><i className={'avatar tone'+i%5}>{x.name.split(' ').map(n=>n[0]).slice(0,2).join('')}</i><span>{x.name}{x.open.length>0&&<small>{missed.includes(x)?'Check clock-out':'On duty'}</small>}</span></span>
- <span>{x.days}</span><b>{hours(x.minutes)}</b><span className="planBar">{x.planned!==undefined?hours(x.planned):'Set hours'}{x.planned!==undefined&&x.planned>0&&<span><i style={{width:Math.min(100,100*x.minutes/x.planned)+'%'}}/></span>}</span><ChevronRight/></button>)}
+ <span>{x.days}</span><b>{hours(x.minutes)}</b><ChevronRight/></button>)}
  </section>
  {month<thisMonth&&<div className="endReport"><span>{signed?'Signed off by '+signed.by+' · '+stamp(signed.at).replace('T',' '):'Month awaiting review'}</span>
  {signed&&<button disabled={exporting||offline} className="handover" onClick={()=>download('month')}><Download/>Download monthly report</button>}
@@ -144,9 +147,7 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  {tasks.map(([task,n])=><div key={task} className="between attendance"><span>{task}</span><b>{n}</b></div>)}
  {!tasks.length&&<p>No grooming tasks recorded.</p>}</>}
  {panel==='staff'&&employee&&!edit&&<>
- <div className="includedNote"><b>{staffRef(employee.id)}</b>{hours(employee.minutes)} worked across {employee.days} days{employee.planned!==undefined?' · '+hours(employee.planned)+' projected':''}</div>
- {!signed&&<details><summary>Set projected hours</summary><form className="stack" onSubmit={async e=>{e.preventDefault();if(await run('Plan hours',{...fields(e.currentTarget),month},employee.id))announce('Projected hours saved.')}}>
- <label>Projected hours for {monthTitle(month)}<input type="number" name="hours" min="0" max="744" step=".01" defaultValue={employee.planned===undefined?'':+(employee.planned/60).toFixed(2)} required/></label><button>Save hours</button></form></details>}
+ <div className="includedNote"><b>{staffRef(employee.id)}</b>{hours(employee.minutes)} worked across {employee.days} days</div>
  <div className="between"><h3>Shifts</h3>{!signed&&<button onClick={()=>{correct('new');announce('')}}>Add missed shift</button>}</div>
  {employee.rows.map(x=><div key={x.id} className="shiftRow"><div className="between"><b>{nice(stamp(x.start).slice(0,10))}</b><strong>{x.end?hours(Math.round((Date.parse(x.end)-Date.parse(x.start))/60000)):'Open'}</strong></div>
  <div className="between"><div>{stamp(x.start).slice(-5)} – {x.end?stamp(x.end).slice(-5):'No finish time'}<small>{x.reason||'Still clocked in'}</small></div>

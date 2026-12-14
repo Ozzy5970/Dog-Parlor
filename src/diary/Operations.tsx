@@ -142,6 +142,7 @@ export function Ledger({s,date,token,open}:{s:Diary,date:string,token?:string,op
  return <div key={e.id} className="entry"><div className="between"><b>{title}{visit?' — '+visit.name:''}</b><strong>{money(e.amount)}</strong></div>
  <small>{e.kind==='Return'?'Till cash':e.kind+' '+e.method} at {stamp(e.at).slice(-5)} by {token?responsible(e):e.by}</small>
  {['Payment','Refund'].includes(e.kind)&&<small>#{refOf(e).slice(0,10)}{visit?' · '+visit.client:''}</small>}
+ {e.amendment&&<small>Price changed from {money(e.amendment.from)} to {money(e.amendment.to)}</small>}
  {e.reason&&!e.reason.startsWith('Family receipt ')&&e.reason!=='Change returned'&&<small>{e.reason}</small>}
  {e.updatedBy&&<small>Edited by {e.updatedBy} at {stamp(e.updatedAt!).slice(-5)}</small>}
  {token&&<Receipt entry={e} token={token}/>}</div>}):<p>No transactions</p>
@@ -236,7 +237,7 @@ export function TeamAdmin({token,s,run}:{token:string,s:Diary,run:Run}){
  <button type="button" disabled={loading} onClick={()=>confirm?review(false):change(null)}>{confirm?'Back':'Cancel'}</button></form>:
  <><button className="handover" disabled={loading} onClick={()=>change({id:'',name:''})}><Users/>Add employee</button>
  {team.filter(x=>!s.retired?.includes(x.id)).map(x=><div key={x.id} className="staffManage">
- <div className="between"><span><b>{x.name}</b><small>{staffRef(x.id)}{demo?' · Code '+x.code:''}</small></span>
+ <div className="between"><span><b>{x.name}</b><small>{demo&&x.id==='a'?'Owner · ':''}{staffRef(x.id)}{demo?' · Code '+x.code:''}</small></span>
  <div className="line"><button onClick={()=>change(x)}>Reset code</button><button className="bare removeItem" aria-label={'Remove '+x.name} onClick={()=>choose(x.id)}><Trash2/></button></div></div>
  {remove===x.id&&<div className="block stack"><p>Remove {x.name}? Their code will stop working. Past shifts and transactions stay on file.</p><div className="two"><button onClick={()=>choose('')}>Cancel</button><button className="primary" onClick={async()=>{if(await run('Remove employee',{name:x.name},x.id)){show(x.name+' removed.');choose('')}}}>Remove employee</button></div></div>}
  </div>)}</>}

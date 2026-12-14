@@ -129,6 +129,10 @@ export function exportPDF(s:Diary,month:string,kind:Kind,date='',practice=false)
   }),[3,4,5])
   section('Changes to expenses')
   table(['Purchase','Edited at','Edited by','Changes'],data.expenses.flatMap(e=>auditRows(e)),[],[39,32,42,67])
+  if(data.amendments.length){
+   section('Price changes at payment')
+   table(['Date and time','Dog','Original','Revised','Reason','Recorded by'],data.amendments.map(e=>[stamp(e.at).replace('T',' '),s.visits.find(v=>v.id===e.visit)?.name||'-',cash(e.amendment!.from),cash(e.amendment!.to),e.reason,responsible(e)]),[2,3])
+  }
   section('Till counts')
   table(['Day','Opening','Expected','Counted','Difference','Closed by'],days.map(d=>[nice(d.date),d.opening?cash(d.opening.amount):'-',cash(d.expected),d.closed?cash(d.closed.amount):'-',gap(d.difference),d.closed?responsible(d.closed):'-']),[1,2,3,4])
   const exceptions=days.flatMap(d=>d.exceptions)
@@ -140,8 +144,8 @@ export function exportPDF(s:Diary,month:string,kind:Kind,date='',practice=false)
  if(kind!=='day'){
   if(kind==='month')page()
   section('Attendance summary')
-  note('Times use South African local time. Split shifts add together and count as one day. Hours show completed intervals only. Projected hours are entered by management.')
-  table(['Employee','Staff ID','Days in','Worked','Projected','Open shifts'],team.map(x=>[x.name,staffRef(x.id),String(x.days),hrs(x.minutes),x.planned===undefined?'-':hrs(x.planned),String(x.open.length)]),[2,3,4,5])
+  note('Times use South African local time. Split shifts add together and count as one day. Hours show completed intervals only.')
+  table(['Employee','Staff ID','Days in','Worked','Open shifts'],team.map(x=>[x.name,staffRef(x.id),String(x.days),hrs(x.minutes),String(x.open.length)]),[2,3,4])
   for(const x of team){
    if(y+Math.min(241,25+x.rows.length*7)>276)page()
    heading(x.name.slice(0,42)+'   /   '+staffRef(x.id))
@@ -170,7 +174,7 @@ export function exportPDF(s:Diary,month:string,kind:Kind,date='',practice=false)
   table(['Time','Type','Service or reason / '+nice(d.date),'Recorded by','Amount'],d.transactions.map(e=>{
    const v=s.visits.find(x=>x.id===e.visit)
    const linked=e.linked?d.items.find(x=>x.id===e.linked):null
-   const description=[v?v.title+' / '+v.name:'',e.category,e.reason.startsWith('Family receipt ')?'':e.reason,['Payment','Refund'].includes(e.kind)?'#'+refOf(e).slice(0,10):e.kind==='Expense'?'#'+e.id.slice(0,8):'',linked?.reason,e.updatedBy?'Edited by '+e.updatedBy+' '+stamp(e.updatedAt!).replace('T',' '):'',e.kind==='Expense'?(e.receipt?'Receipt on file':'No photo'):''].filter(Boolean).join(' / ')
+   const description=[e.amendment?cash(e.amendment.from)+' to '+cash(e.amendment.to):'',v?v.title+' / '+v.name:'',e.category,e.reason.startsWith('Family receipt ')?'':e.reason,['Payment','Refund'].includes(e.kind)?'#'+refOf(e).slice(0,10):e.kind==='Expense'?'#'+e.id.slice(0,8):'',linked?.reason,e.updatedBy?'Edited by '+e.updatedBy+' '+stamp(e.updatedAt!).replace('T',' '):'',e.kind==='Expense'?(e.receipt?'Receipt on file':'No photo'):''].filter(Boolean).join(' / ')
    return [stamp(e.at).slice(-5),[e.kind==='Return'?'Change':e.advance&&!e.settled?'Advance':e.kind,e.method].filter(Boolean).join(' '),description,responsible(e),cash(e.amount)]
   }),[4],[15,30,67,43,25])
   if(kind==='day'&&d.items.some(e=>e.updatedBy)){
