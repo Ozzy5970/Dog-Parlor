@@ -1,0 +1,19 @@
+.gp .customerGroom {gap:22px}
+.gp .customerGroom legend {font-size:15px;font-weight:700;margin-bottom:8px}
+.gp .dogSizes,.gp .cutGrid,.gp .partGrid {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.gp .dogSizes {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gp .dogSizes button {padding-inline:3px}
+.gp .customerGroom h2 {display:flex;align-items:center;gap:8px;font-size:1.16rem;font-weight:800;line-height:1.35;margin:0}
+.gp .customerGroom h2 svg {color:#c21829}
+.gp .customerGroom p,.gp .cutGrid button>span:last-child {display:block;font-size:.95rem;line-height:1.55;font-weight:500;color:#425067;margin:5px 0 0}
+.gp .cutGrid,.gp .partGrid {margin-top:13px}
+.gp .cutGrid button {display:block;text-align:left;padding:16px;border-radius:16px;border:1px solid #dce1eb;box-shadow:0 2px 4px #182d4c06}
+.gp .cutGrid strong {font-size:1.03rem;font-weight:800}
+.gp .customerGroom button[aria-pressed=true]{background:#fff4f5;border-color:#c21829;box-shadow:0 0 0 1px #c21829}
+.gp .cutGrid .length {display:flex;justify-content:space-between;align-items:center;color:#aa1425;font-size:.8rem;font-weight:800;min-height:21px;margin-bottom:4px}
+.gp .partGrid label.tick {display:flex;gap:10px;align-items:center;min-height:48px}
+.gp .customerGroom button.clearChoices {border:none;color:#a30f1c;font-size:.92rem;background:transparent;box-shadow:none;padding:4px}
+.gp .summaryGroom {padding:16px;border-radius:12px;background:#f1f5f9}
+.gp .publicDog {border-bottom:1px solid #e1e5ec;padding-bottom:20px}
+@media(max-width:580px){.gp .cutGrid,.gp .partGrid{grid-template-columns:1fr;gap:8px}.gp .cutGrid button{padding:13px}.gp .partGrid label.tick{min-height:42px}}
+.gp.publicForm .customerGroom h2{font-family:inherit;letter-spacing:-.02em}.gp.publicForm .customerGroom section{padding-top:6px}.gp.publicForm>.customerGroom{margin-top:16px}

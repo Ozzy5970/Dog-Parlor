@@ -19,8 +19,8 @@ export function Manner({value,compact=false}:{value?:string,compact?:boolean}){
 export function Questions({dog,change,online=false}:{dog:Dog,online?:boolean,change?:(patch:Partial<Dog>)=>void}){
  return <>
  <div className="two">
- <label>Coat condition<select name="coatReport" value={change?dog.coatReport||'':undefined} defaultValue={change?undefined:dog.coatReport||''} required={!!change} onChange={e=>change?.({coatReport:e.target.value})}>
- <option value="">Select coat condition</option>{coats.map((x,i)=><option key={x} value={x}>{texture[i]}</option>)}</select></label>
+ {!online&&<label>Coat condition<select name="coatReport" value={change?dog.coatReport||'':undefined} defaultValue={change?undefined:dog.coatReport||''} required={!!change} onChange={e=>change?.({coatReport:e.target.value})}>
+ <option value="">Select coat condition</option>{coats.map((x,i)=><option key={x} value={x}>{texture[i]}</option>)}</select></label>}
  <label>How is your dog with grooming?<select name="behaviour" value={change?dog.behaviour||'':undefined} defaultValue={change?undefined:dog.behaviour||''} required={!!change} onChange={e=>change?.({behaviour:e.target.value})}><option value="">Select temperament</option>{manners.map((x,i)=><option value={x} key={x}>{language[i]}</option>)}</select></label>
  </div>
  {change?online&&<label className="tick"><input type="checkbox" checked={dog.callback==='yes'} onChange={e=>change({callback:e.target.checked?'yes':''})}/>Please call me to discuss the cut</label>:<label>Call about the cut<select name="callback" defaultValue={dog.callback||''}><option value="">No call needed</option><option value="yes">Call requested</option></select></label>}
