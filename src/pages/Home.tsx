@@ -87,83 +87,23 @@ export default function Home() {
     }
   }, [loading])
 
-  // De-duplicates address fields if parts of city/province/postal are already inside address_line_1
-  const renderAddress = () => {
-    if (!business) return null
-
-    const line1 = business.address_line_1?.trim() || ''
-    
-    const suburbStr = business.suburb?.trim() || ''
-    const showSuburb = suburbStr && !line1.toLowerCase().includes(suburbStr.toLowerCase())
-    
-    const cityStr = business.city?.trim() || ''
-    const provinceStr = business.province?.trim() || ''
-    
-    const cityProvinceParts = [
-      line1.toLowerCase().includes(cityStr.toLowerCase()) ? '' : cityStr,
-      line1.toLowerCase().includes(provinceStr.toLowerCase()) ? '' : provinceStr
-    ].filter(Boolean)
-    const cityProvince = cityProvinceParts.join(', ')
-
-    const postalCodeStr = business.postal_code?.trim() || ''
-    const showPostal = postalCodeStr && !line1.toLowerCase().includes(postalCodeStr.toLowerCase())
-
-    const countryStr = business.country?.trim() || ''
-    const showCountry = countryStr && !line1.toLowerCase().includes(countryStr.toLowerCase())
-
-    const lines: string[] = []
-    if (line1) lines.push(line1)
-    if (showSuburb && suburbStr) lines.push(suburbStr)
-    if (cityProvince) lines.push(cityProvince)
-    if (showPostal && postalCodeStr) lines.push(postalCodeStr)
-    if (showCountry && countryStr) lines.push(countryStr)
-
-    if (lines.length === 0) {
-      return <p className="text-slate-800 leading-normal font-semibold">Located in Plumstead, Cape Town.</p>
-    }
-
-    return (
-      <div className="space-y-0.5 text-slate-900 leading-normal font-semibold text-xs sm:text-sm">
-        {lines.map((line, idx) => (
-          <p key={idx}>{line}</p>
-        ))}
-      </div>
-    )
-  }
-
-  // Generates clean single-line address for Google Maps and Clipboard Copy
-  const getFullAddressString = (): string => {
+  // The existing address may already contain the suburb, city and country.
+  const getFullAddressString = () => {
     if (!business) return ''
-
-    const line1 = business.address_line_1?.trim() || ''
-    
-    const suburbStr = business.suburb?.trim() || ''
-    const showSuburb = suburbStr && !line1.toLowerCase().includes(suburbStr.toLowerCase())
-    
-    const cityStr = business.city?.trim() || ''
-    const provinceStr = business.province?.trim() || ''
-    
-    const cityProvinceParts = [
-      line1.toLowerCase().includes(cityStr.toLowerCase()) ? '' : cityStr,
-      line1.toLowerCase().includes(provinceStr.toLowerCase()) ? '' : provinceStr
-    ].filter(Boolean)
-    const cityProvince = cityProvinceParts.join(', ')
-
-    const postalCodeStr = business.postal_code?.trim() || ''
-    const showPostal = postalCodeStr && !line1.toLowerCase().includes(postalCodeStr.toLowerCase())
-
-    const countryStr = business.country?.trim() || ''
-    const showCountry = countryStr && !line1.toLowerCase().includes(countryStr.toLowerCase())
-
-    const parts: string[] = []
-    if (line1) parts.push(line1)
-    if (showSuburb && suburbStr) parts.push(suburbStr)
-    if (cityProvince) parts.push(cityProvince)
-    if (showPostal && postalCodeStr) parts.push(postalCodeStr)
-    if (showCountry && countryStr) parts.push(countryStr)
-
-    return parts.join(', ') || 'Plumstead, Cape Town'
+    const fields = [business.address_line_1, business.suburb, business.city, business.province, business.postal_code, business.country]
+    const parts = new Map<string,string>()
+    for (const field of fields) for (const item of (field || '').split(',')) {
+      const value = item.trim()
+      if (value) parts.set(value.toLowerCase(),value)
+    }
+    const country = business.country?.trim()
+    if (country) {
+      parts.delete(country.toLowerCase())
+      parts.set(country.toLowerCase(),country)
+    }
+    return [...parts.values()].join(', ') || 'Plumstead, Cape Town'
   }
+  const renderAddress = () => <p className="text-slate-900 leading-normal font-semibold text-xs sm:text-sm">{getFullAddressString()}</p>
 
   const handleCopyAddress = () => {
     const addressStr = getFullAddressString()

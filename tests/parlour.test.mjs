@@ -190,3 +190,31 @@ test('Public launch guard hides provisional amounts, denies intake, and pairing 
   assert.equal((await send({mode:'web',pairTablet:true})).tablet,undefined)
  }finally{dbState=before;globalThis.fakeDatabase.rpc=original}
 })
+
+test('An owner can pair an isolated device and the device only gets the opening screen',async()=>{
+ const before=dbState,db=globalThis.fakeDatabase,config=env.DIARY_BUSINESS_ID
+ const desk={id:'desk',email:'desk-test@tablet.invalid',email_confirmed_at:'2026-12-14'}
+ try{
+  delete env.DIARY_BUSINESS_ID
+  dbState={...s,requiresOpening:true,visits:[{name:'Hidden'}]}
+  globalThis.fakeDatabase={
+   auth:{
+    getUser:async key=>key==='tablet'?{data:{user:desk}}:db.auth.getUser(key),
+    admin:{generateLink:async({type,email})=>{
+     assert.equal(type,'magiclink');assert.equal(email,desk.email)
+     return {data:{properties:{hashed_token:'one-use'},user:desk}}
+    }},
+    verifyOtp:async({token_hash})=>{
+     assert.equal(token_hash,'one-use')
+     return {data:{user:desk,session:{access_token:'tablet',refresh_token:'stub'}}}
+    }
+   },
+   from:()=>({select:()=>({eq:(_,id)=>id==='desk'?{single:async()=>({data:null,error:{code:'PGRST116'}}),maybeSingle:async()=>({data:null})}:db.from().select().eq(_,id)})}),
+   rpc:async(name,p)=>name==='diary_runtime'?{data:{business:'shop',device:'test',pepper:'synthetic'.repeat(5)}}:db.rpc(name,p)
+  }
+  const pairing=await send({mode:'owner',pairTablet:true},'owner')
+  assert.deepEqual(pairing,{tablet:{access_token:'tablet',refresh_token:'stub'}})
+  assert.deepEqual((await send({mode:'staff'},'tablet')).state.visits,[])
+  assert.ok((await send({mode:'owner'},'tablet')).message)
+ }finally{globalThis.fakeDatabase=db;env.DIARY_BUSINESS_ID=config;dbState=before}
+})
