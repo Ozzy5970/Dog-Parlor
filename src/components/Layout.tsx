@@ -7,15 +7,16 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const location = useLocation()
+  const booking = location.pathname === '/book'
 
   return (
     <div className="min-h-screen bg-slate-50/50 text-slate-800 flex flex-col font-sans selection:bg-indigo-500/10 selection:text-indigo-900 overflow-x-hidden">
       <main className={`flex-grow w-full mx-auto px-4 transition-all duration-200 ${
-        location.pathname === '/'
+        booking ? 'max-w-5xl flex flex-col' : location.pathname === '/'
             ? 'max-w-5xl py-6 md:py-10'
             : 'max-w-4xl pt-8 pb-16 sm:pt-12 sm:pb-20'
       }`}>
-        {location.pathname === '/' ? (
+        {booking ? children : location.pathname === '/' ? (
           <div className="min-h-[500px]">
             {children}
           </div>
@@ -27,7 +28,7 @@ export default function Layout({ children }: LayoutProps) {
       </main>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 py-6 mt-auto">
+      <footer className={'bg-white border-t border-slate-200 mt-auto '+(booking?'bookingFooter':'py-6')}>
         <div className="w-full mx-auto px-4 text-center text-xs font-semibold text-slate-500 space-y-2.5 max-w-4xl">
             <div className="flex justify-center space-x-4 mb-1">
               <Link to="/privacy" className="text-slate-500 hover:text-indigo-600 transition-colors focus:outline-none focus:underline">Privacy Policy</Link>

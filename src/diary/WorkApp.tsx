@@ -157,7 +157,7 @@ function Workspace(){
   }else if(data?.pass)ticket.current=data.pass
   return response
  }
- if(screen==='manage'&&token)return <Parlour key="management" managementToken={token} lockApp={()=>void home()}/>
+ if(screen==='manage'&&token)return <Parlour key="management" paired={paired} managementToken={token} lockApp={()=>void home()}/>
  if(screen==='desk')return <Parlour key="staff" firstFloat={firstFloat} desk={desk} manage={()=>leave('owner')} lockApp={()=>leave()}/>
  if(screen==='sleep'||screen==='closed')return <div className="gp work"><button className={'rest '+screen} onClick={()=>void home()} aria-label="Wake Groomers">{logo}{screen==='closed'&&<h1>Day closed</h1>}</button></div>
  return <div className="gp work"><main className="startDay">
@@ -170,7 +170,7 @@ function Workspace(){
  </>}
  <button className="bare" onClick={()=>leave('owner')}>Owner login</button>
  </>}
- {(screen==='start'||screen==='resume')&&<fieldset disabled={busy}><StaffCode submit={staff}/></fieldset>}
+ {(screen==='start'||screen==='resume')&&<fieldset key={screen} disabled={busy}><StaffCode submit={staff}/></fieldset>}
  {screen==='owner'&&<form key={challenge?.id||'owner'} className="stack" onSubmit={e=>{e.preventDefault();void signIn(e.currentTarget)}}>
  <h1>{challenge?'Verify sign-in':'Owner login'}</h1>
  {!challenge?<><label>Email<input name="email" type="email" required autoComplete="username"/></label>

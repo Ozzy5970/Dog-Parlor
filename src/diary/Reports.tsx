@@ -8,7 +8,7 @@ import {fields,nice} from './format'
 import {demo} from './runtime'
 import './reports.css'
 
-type Props={offline:boolean,s:Diary,token:string,close:()=>void,busy:boolean,error:string,run:Run}
+type Props={actions?:React.ReactNode,offline:boolean,s:Diary,token:string,close:()=>void,busy:boolean,error:string,run:Run}
 const hours=(min:number)=>Math.floor(min/60)+'h'+(min%60?' '+min%60+'m':'')
 const amount=(c:number)=>money(c).replace(/\s/g,' ')
 const monthTitle=(m:string)=>new Date(m+'-01T12:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric'})
@@ -22,7 +22,7 @@ function ReportPanel({title,children,close,busy,error}:{title:string,children:Re
  <fieldset className="panelBody" disabled={busy}>{error&&<p role="alert" className="bad">{error}</p>}{children}</fieldset></dialog>
 }
 
-export default function Reports({offline,s,token,close,busy,error,run}:Props){
+export default function Reports({actions,offline,s,token,close,busy,error,run}:Props){
  const today=day(),thisMonth=today.slice(0,7)
  const [pickedMonth,setMonth]=useState('')
  const month=pickedMonth||thisMonth
@@ -71,8 +71,8 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  useEffect(()=>{window.scrollTo(0,0)},[])
  return <div className="gp reports">
  <header><div className="reportWrap between reportNav">
- <div className="line"><b>Management</b></div>
- <div className="line">{demo&&<span className="demoTag">Sample figures</span>}<button aria-label="Close monthly reports" disabled={busy} onClick={close}><X/></button></div>
+ {actions??<><div className="line"><b>Management</b></div>
+ <div className="line">{demo&&<span className="demoTag">Sample figures</span>}<button aria-label="Close monthly reports" disabled={busy} onClick={close}><X/></button></div></>}
  </div></header>
  <main className="reportWrap">
  <div className="between reportTitle"><h1>Monthly overview</h1>
@@ -83,7 +83,7 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  {problem&&!panel&&<p className="bad" role="alert">{problem}</p>}
  {error&&!panel&&<p role="alert" className="bad">{error}</p>}
  <div className="totals">
- <section className="mint"><div>Money in<ArrowDownLeft/></div><strong>{amount(received)}</strong><small>{days.length} trading days{refunds?' · '+amount(refunds)+' refunded':''}</small></section>
+ <section className="mint"><div>Money in<ArrowDownLeft/></div><strong>{amount(received)}</strong><small>{days.length} trading {days.length===1?'day':'days'}{refunds?' · '+amount(refunds)+' refunded':''}</small></section>
  <button className="peach" onClick={()=>view('costs')}><div>Expenses<ArrowUpRight/></div><strong>{amount(spent)}</strong><small>{expenses.length} {expenses.length===1?'expense':'expenses'}{data.missing.length?' · '+data.missing.length+' without photos':''} <ChevronRight/></small></button>
  <section className="sky"><div>After expenses<Wallet/></div><strong>{amount(received-spent)}</strong><small>Receipts minus expenses</small></section>
  <button className="lilac" onClick={()=>view('tasks')}><div>Dogs groomed<PawPrint/></div><strong>{visits.length}</strong><small>{pickups} picked up · {deliver} delivered <ChevronRight/></small></button>

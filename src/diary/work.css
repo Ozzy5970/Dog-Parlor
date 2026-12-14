@@ -5,10 +5,28 @@
 .gp.work .startDay .pairQR{width:210px;background:white;margin:auto;animation:none}
 .gp.work .workLogo{width:clamp(130px,22vw,195px);animation:arrive .75s ease-out both}
 .gp.work .closed .workLogo{animation:rest 2.5s both}
-.gp .todayPanel{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:6px 0}
-.gp .todayPanel div{background:#f7f5ee;border-radius:14px;padding:14px}
-.gp .todayPanel strong{display:block;font-size:1.2rem;overflow-wrap:anywhere}
-.gp .todayPanel div:first-child{grid-column:1/-1;color:#215c47;background:#edf6ef}
 @keyframes arrive{0%{opacity:0;transform:translateY(12px) scale(.87)}65%{transform:translateY(-5px) rotate(-2deg)}100%{transform:none;opacity:1}}
 @keyframes rest{0%,50%{transform:none}100%{transform:translateY(18px) scale(.86);opacity:.2}}
 @media(prefers-reduced-motion:reduce){.gp.work .workLogo,.gp.work .closed .workLogo{animation:none}}
+.gp.ownerOverlay{min-height:0;background:none}
+.gp .tabletSetup h3 {display:flex;align-items:center;gap:10px;font-size:1.1rem;font-weight:750}
+.gp .tabletSetup h3 svg {color:#267055;width:21px}
+.gp .tabletSetup p {margin-top:7px;color:#5d6263;font-size:.96rem;line-height:1.55}
+.gp .tabletSetup+.handover{margin-bottom:4px}
+.gp .reportNav .lockOwner{border-color:transparent;background:transparent}
+.gp .reportNav .lockOwner:hover{background:#f6f6f2}
+.gp .reportNav button{border-radius:13px}
+@media(max-width:540px){
+ .gp .reportNav,.gp .ownerActions{gap:4px}
+ .gp .reportNav button{font-size:14px;padding:8px;gap:6px}
+ .gp .reportNav button svg{width:17px;height:17px}
+ .gp .reportNav .lockOwner{font-size:0;gap:0;width:44px}
+ .gp .reportNav .lockOwner svg{width:20px;height:20px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .gp.work .startDay form,.gp.work .startDay fieldset,.gp.reports main,.gp .journal {animation:workEnter .26s cubic-bezier(.22,.7,.25,1) both}
+ .gp.work .startDay button,.gp .reportNav button{transition:transform .18s ease,background-color .18s ease,box-shadow .18s ease}
+ .gp.work .startDay button:active,.gp .reportNav button:active{transform:scale(.98)}
+}
+@keyframes workEnter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.gp .panel,.gp .startDay img{animation:none}}

@@ -8,7 +8,7 @@ import {options,pausedNow,preset,fits} from '../../supabase/functions/_shared/di
 import {openingSample,operator} from './runtime'
 import {useEffect,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
-import {BookOpen,Users,ShoppingBasket,Clock3,Ellipsis,Plus,CalendarDays,ChevronLeft,ChevronRight,X,Search,Check,MessageCircle,Bell,Phone,TriangleAlert,Truck,Scissors,Wallet,Settings,ChartColumn,Globe,LogOut,RotateCcw,UserRound,Volume2,PawPrint} from 'lucide-react'
+import {Menu as MenuIcon,Tablet,BookOpen,Users,ShoppingBasket,Clock3,Ellipsis,Plus,CalendarDays,ChevronLeft,ChevronRight,X,Search,Check,MessageCircle,Bell,Phone,TriangleAlert,Truck,Scissors,Wallet,Settings,ChartColumn,Globe,LogOut,RotateCcw,UserRound,Volume2,PawPrint} from 'lucide-react'
 import {active,responsible,familyBalances,instant,apply,at,day,holds,money,plus,report,stamp,tel,total,uid} from '../../supabase/functions/_shared/diary'
 import type {Actor,Command,Diary,Fields,Visit} from '../../supabase/functions/_shared/diary'
 import {supabase} from '../lib/supabase'
@@ -134,10 +134,10 @@ function Settlement({balance,owner,canTake}:{balance:number,owner:boolean,canTak
 }
 const kinds=['Payment','Refund','Extra','Discount','Reopen','Quote']
 type AppProps={
- web?:boolean,managementToken?:string,manage?:()=>void,lockApp?:()=>void,firstFloat?:boolean,
+ web?:boolean,paired?:boolean,managementToken?:string,manage?:()=>void,lockApp?:()=>void,firstFloat?:boolean,
  desk?:(body:object)=>ReturnType<typeof import('./device').signedRequest>
 }
-export default function Parlour({managementToken,manage,lockApp,firstFloat,desk,web=false}:AppProps){
+export default function Parlour({paired=false,managementToken,manage,lockApp,firstFloat,desk,web=false}:AppProps){
  const [undo,offer]=useState<{id:string,key:string}|null>(null)
  const lastTap=useRef({id:'',at:0})
  const [gate,ask]=useState<{title:string,submit:(pin:string)=>void,cancel:()=>void}|null>(null)
@@ -149,7 +149,7 @@ export default function Parlour({managementToken,manage,lockApp,firstFloat,desk,
 
 
  const [s,put]=useState<Diary|null>(()=>demo?fromCache():null)
- const [date,pick]=useState(day),[page,show]=useState(managementToken?'Owner area':firstFloat?'Float':web?(location.pathname==='/book'?'Request appointment':'Website'):'')
+ const [date,pick]=useState(day),[page,show]=useState(managementToken?'Owner':firstFloat?'Float':web?(location.pathname==='/book'?'Request appointment':'Website'):'')
  const [id,select]=useState(''),[query,search]=useState(''),[error,warn]=useState(''),[offline,down]=useState(false)
  const [toast,say]=useState(''),[filter,filterBy]=useState('All'),[busy,wait]=useState(false),[now,tick]=useState(Date.now)
  const [when,move]=useState(date),[copy,write]=useState(''),[message,choose]=useState('Ready')
@@ -198,7 +198,9 @@ export default function Parlour({managementToken,manage,lockApp,firstFloat,desk,
  }
  function close(){
   if(owner){
-   if(page==='Owner area')lock()
+   if(managementToken&&(page==='Owner area'||page==='Work tablet'))open('Owner')
+   else if(managementToken&&page==='Staff codes'&&id==='tablet')open('Work tablet')
+   else if(page==='Owner area')lock()
    else if(page==='Service')open('Services')
    else open('Owner area')
    return
@@ -459,27 +461,17 @@ export default function Parlour({managementToken,manage,lockApp,firstFloat,desk,
  {!demo&&<label>Owner email<input name="email" type="email" autoComplete="username" required/></label>}
  <label>Owner password<input type="password" autoFocus={demo} name="password" autoComplete="off" required/></label>
  <button className="primary">Open management</button></form>
+ if(page==='Work tablet'&&managementToken)return <WorkTablet token={ownerToken} paired={paired} staffCodes={()=>open('Staff codes','tablet')} exit={lock}/>
  if(page==='Owner area'&&owner)return <>
- {!demo&&<>
- <h3>Today</h3>
- <section className="todayPanel">
- <div>On duty<strong>{s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(today)).map(x=>x.name).join(', ')||'Nobody clocked in'}</strong></div>
- <div>Money in<strong>{money(till.received)}</strong></div><div>Expenses<strong>{money(till.costs)}</strong></div>
- <div>Dogs here<strong>{visits.filter(x=>x.status==='Here'||x.status==='Ready').length}</strong></div>
- <div>Till<strong>{till.closed?'Closed':till.opening?'Open':'Unopened'}</strong></div>
- </section>
- {s.shifts.some(x=>!x.end&&!stamp(x.start).startsWith(today))&&<p className="notice">An earlier shift is still open.</p>}
- {till.closed&&till.closed.amount!==till.expected&&<p className="notice">Check today's cash-up difference in Monthly reports.</p>}
- </>}
- {button('Monthly reports','Owner','',<ChartColumn/>,'primary')}
+ {demo&&button('Monthly reports','Owner','',<ChartColumn/>,'primary')}
  {button('Edit services & prices','Services','',<Scissors/>)}
  {button('Staff codes','Staff codes','',<Users/>)}
  {button('Closures','Closures','',<CalendarDays/>)}
- {!demo&&<WorkTablet token={ownerToken} exit={lock}/>}
+
  {button('Booking settings','Settings','',<Settings/>)}
  {till.closed&&button('Reopen till','Reopen')}
  <details><summary>Change a charge or record a refund</summary><p>Choose a visit to apply a discount, add a charge or log money returned to a customer.</p><label>Find a visit<input value={query} onChange={e=>search(e.target.value)}/></label>{history(visits.filter(x=>x.status!=='Request'&&(query.trim()||x.date===today)&&[x.client,x.name,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)))}</details>
- <button onClick={lock}><LogOut/>Lock management</button></>
+ {demo&&<button onClick={lock}><LogOut/>Lock management</button>}</>
  if(owner&&page==='Staff codes')return <TeamAdmin token={ownerToken} run={act} s={s}/>
  if(page==='Reset')return <><p>Replace the fictional data on this device. Choose where to start.</p><button onClick={()=>{localStorage.setItem(cache,JSON.stringify(openingSample()));location.reload()}}>Before opening</button><button onClick={()=>{localStorage.removeItem(cache);location.reload()}}>Busy day</button></>
  if(page==='Clients')return <><label>Search by client, phone, dog or breed<input autoFocus value={query} onChange={e=>search(e.target.value)} /></label>
@@ -599,12 +591,22 @@ export default function Parlour({managementToken,manage,lockApp,firstFloat,desk,
  const startScreen=!web&&!website&&(!!till.closed||opening||count===0)
  const big=!gate&&['Price list','Services','Owner','Add booking'].includes(page)
  const help={'Start shift':'Staff code',Receipts:'Find a receipt',Checkout:'Take payment','Groom notes':'Grooming details',Requests:'Booking requests','Owner area':'Management',Pause:paused?'Resume requests':'Pause requests',Expense:'Record expense',Arrive:'Check in',Collect:'Hand over',Soon:'Nearly ready',Close:'Close the till',Visit:v?.status==='Request'?'Booking request':'Visit details',Quote:'Verify agreed price',Move:'Reschedule',Dispatch:'Send with driver',Notify:'Contact customer',Float:'Opening float',Owner:'Monthly reports',Clock:'Clock in / out',Return:'Return change',Option:'Cut or extra',Settings:'Booking settings'} as Record<string,string>
- if(page==='Owner'&&owner)return <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={error}/>
- if(managementToken)return <div className={'gp'+(big?' wide':'')}>
+ if(managementToken)return <>
+ <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={page==='Owner'?error:''}
+ actions={<>
+  <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Owner area')}><MenuIcon/>Manage</button>
+  <div className="line ownerActions">
+   <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Work tablet')}><Tablet/>Work tablet</button>
+   <button disabled={busy} className="lockOwner" onClick={lock} aria-label={paired?'Return to staff screen':'Sign out'}><LogOut/>{paired?'Staff screen':'Sign out'}</button>
+  </div>
+ </>}/>
+ {page!=='Owner'&&<div className={'gp ownerOverlay'+(big?' wide':'')}>
  <Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={offline?'Connection lost. Totals may be out of date.':error}>
  {interrupted&&<p role="alert">Check the last interrupted save before repeating it.</p>}
  {renderPanel()}
- </Modal></div>
+ </Modal></div>}
+ </>
+ if(page==='Owner'&&owner)return <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={error}/>
  return <div className={'gp'+(big?' wide':'')} onPointerDown={()=>{if(!audio.ctx&&!web)try{audio.ctx=new AudioContext()}catch{/* optional */}}}>
  {interrupted&&<div role="alert" className="notice between">A save was interrupted. Check the latest records before repeating it.<button onClick={()=>{sessionStorage.removeItem('diary-pending');reviewSave(false)}}>Dismiss</button></div>}
  {(!startScreen||web||website)&&<header><div className="wrap top">{(web||website)&&<Brand/>}

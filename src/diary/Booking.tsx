@@ -116,7 +116,7 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  if(!ok){retry(x=>x+1);verify('')}
  }}>
  {demo&&<p className="hint">Practice only · use fictional details.</p>}
- {web?<div className="collectionNote"><p>We use your details to arrange the visit, contact you by phone or WhatsApp and keep your dog’s grooming record. Only include health information about your dog.</p><PrivacyLink/></div>:<PrivacyLink label="Customer privacy notice"/>}
+ {web?<><h2>{dogs.length===1?'About your dog':'About your dogs'}</h2><div className="collectionNote"><p>We use your details to arrange the visit, contact you by phone or WhatsApp and keep your dog’s grooming record. Only include health information about your dog.</p><PrivacyLink/></div></>:<PrivacyLink label="Customer privacy notice"/>}
  {!web&&contact}
  {dogs.map((dog,i)=><div className={web?'publicDog stack':'block stack'} key={i}>
  {dogs.length>1&&<div className="between"><h3>Dog {i+1}</h3>{<button type="button" onClick={()=>{set(dogs.filter((_,j)=>j!==i));changeChoices(choices.filter((_,j)=>j!==i))}}><Trash2 size={16}/> Remove</button>}</div>}
@@ -135,7 +135,8 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  {dog.care&&!['None reported','Unknown'].includes(dog.care)&&<label>Care details<textarea required maxLength={650} value={dog.care} onChange={e=>update(i,{care:e.target.value||' '})}/></label>}
  </div>)}
  {dogs.length<5&&<button type="button" onClick={()=>{set([...dogs,blank]);changeChoices([...choices,{style:'',items:[]}])}}><Plus/>Add another dog</button>}
- {web&&contact}
+ {web&&<><h2>Your details</h2>{contact}</>}
+ {web&&<h2>Your visit</h2>}
  <label>Transport<select value={transport} name="transport" onChange={e=>setTransport(e.target.value)}><option value="None">{web?'I’ll drop off and collect':'Drop and collect'}</option><option value="Collect">Collect from home</option><option value="Deliver">Deliver home</option><option value="Both">Collect and deliver</option></select></label>
  {transport!=='None'&&<label>Address and preferred time · subject to confirmation<textarea required maxLength={320} name="address" defaultValue={previous?.address}/></label>}
  <Times s={s} web={web} date={when} setDate={setDate} ids={dogs.map(x=>x.service)}/>

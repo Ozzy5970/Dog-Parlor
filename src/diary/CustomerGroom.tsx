@@ -4,7 +4,7 @@ import {money} from '../../supabase/functions/_shared/diary'
 import {packages,selection,singles} from './menu'
 import './customer.css'
 export type Preference={style:string,items:string[]}
-export function CustomerGroom({s,dog,choice,change,browse=false}:{s:Diary,dog:Dog,choice:Preference,change:(patch:Partial<Dog>,choice:Preference)=>void,browse?:boolean}){
+export function CustomerGroom({s,dog,choice,change}:{s:Diary,dog:Dog,choice:Preference,change:(patch:Partial<Dog>,choice:Preference)=>void}){
  const {style,items}=choice
  const ready=dog.breed.trim()&&dog.size&&dog.coatReport
  const service=s.services.find(x=>x.id===dog.service)
@@ -41,7 +41,7 @@ export function CustomerGroom({s,dog,choice,change,browse=false}:{s:Diary,dog:Do
    <div className="partGrid">{singles.map(item=><label key={item} className="tick"><input type="checkbox" checked={items.includes(item)} onChange={()=>toggle(item)}/>{item}</label>)}</div></section>
    {items.length>0&&<div className="summaryGroom" aria-live="polite">
     <b>{dog.size} dog{style?' · '+style:''}</b><p>{items.join(' + ')}</p>
-    {!browse&&(service?<strong>{money(service.price)}</strong>:<p role="status">Please contact reception for this combination. It has no confirmed price yet.</p>)}
+    {service?<strong>{money(service.price)}</strong>:<p role="status">Please contact reception for this combination. It has no confirmed price yet.</p>}
    </div>}
   </>}
  </div>
