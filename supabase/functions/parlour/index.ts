@@ -68,9 +68,10 @@ Deno.serve(async req=>{
   const {data,error}=await db.rpc('diary_read',{b:business,k})
   if(error||!data?.state)throw Error()
   const s:Diary=data.state
+  if(actor.role==='staff'&&s.retired?.includes(actor.id))return fail('This staff code is inactive.')
   if(authActor.role==='staff'&&(beginBooking||command?.action==='Book')){
    const shift=s.shifts.find(x=>!x.end&&stamp(x.start).startsWith(day())&&(beginBooking?x.staff===actor.id:x.id===bookingPass?.shift))
-   if(!shift)return fail('Use the code of a clocked-in employee.')
+   if(!shift||s.retired?.includes(shift.staff))return fail('Use the code of a clocked-in employee.')
    const expiry=beginBooking?Date.now()+900000:bookingPass?.expiry
    const key=beginBooking?crypto.randomUUID():command.key
    const signature=await mac(JSON.stringify(['book',business,authActor.id,shift.id,shift.staff,key,expiry]))

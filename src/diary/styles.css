@@ -364,3 +364,27 @@ body:has(.gp dialog[open]){overflow:hidden}
 .gp .cashSheet summary,.gp .cashSheet .ledger .between{padding:10px;font-size:15px}
 }
 
+
+.gp .startDay{min-height:100dvh;gap:18px;background:#f9faf8}
+.gp .startDay img{width:166px}
+.gp .startDay h1{font-size:clamp(26px,4vw,36px);margin-bottom:6px}
+.gp .startDay button.handover{min-width:220px;min-height:56px;font-size:18px}
+.gp .startDay button.bare{font-size:14px;color:#586460}
+.gp .top:has(nav){min-height:70px}
+.gp button.removeItem{padding:8px;color:#92505a}
+.gp .removeItem svg{width:17px;height:17px}
+.gp .staffManage{padding-block:10px;border-bottom:1px solid var(--line)}
+.gp .staffManage small,.gp .expenseRow small,.gp .entry small{display:block;overflow-wrap:anywhere}
+.gp .supplyRow,.gp .staffManage .between{flex-wrap:wrap}
+.gp .supplyRow>button{flex:1;justify-content:flex-start}
+.gp .expenseRow .entry p{margin:3px 0;overflow-wrap:anywhere}
+.gp .expenseRow details summary{font-size:14px}
+.gp .panel input[type=number]{appearance:textfield}
+.gp .panel input::-webkit-inner-spin-button,.gp .panel input::-webkit-outer-spin-button{appearance:none;margin:0}
+@media(max-width:820px){.gp .top:has(nav){justify-content:flex-end}.gp .top:has(nav) nav{order:0;flex:1;width:auto}}
+@media(max-width:550px){.gp .top:has(nav) nav{order:2;flex-basis:100%}.gp .top:has(nav){justify-content:center}}
+
+
+.gp .monthDetails{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0;align-items:start}
+.gp .monthDetails details{margin:0}
+@media(max-width:720px){.gp .monthDetails{grid-template-columns:1fr}}

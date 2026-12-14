@@ -399,3 +399,86 @@ test('Missed clock-outs cannot silently turn into overnight hours',()=>{
  assert.throws(()=>run(opened,'Clock',{direction:'out',reason:'Break'},staff,now+86400000),/earlier shift/)
  assert.throws(()=>run(opened,'Correct shift',{start:date+'T07:30',end:'2026-12-15T07:00',reason:'Missed clock-out'},owner,now+86400000,opened.shifts[0].id),/times/)
 })
+
+import {receipts,refOf,closures} from '../supabase/functions/_shared/diary.ts'
+test('No client records on the shared device until a shift and float are in place',()=>{
+ const early=punch({...desk,visits:v.visits})
+ assert.equal(staffView(early,staff,now).visits.length,0)
+ assert.throws(()=>run(early,'Add supply',{item:'Brush',quantity:'2'},staff),/float/)
+ assert.equal(staffView(float(early),staff,now).visits.length,1)
+})
+test('Receipt matches combine local minute, name, service, reference and tender and sort by time',()=>{
+ const paid=run(run(v,'Payment',{amount:'50',method:'Card'},staff,at(date,'18:12')),'Payment',{amount:'300',method:'Cash'},staff,at(date,'08:05'))
+ assert.equal(receipts(paid,date)[0][0].method,'Cash')
+ const result=receipts(paid,date,'Test wash Zach','18:12','Card')
+ assert.equal(result.length,1)
+ assert.equal(receipts(paid,date,refOf(result[0][0]).slice(0,10)).length,1)
+ assert.equal(receipts(paid,date,'wash','18:12','Cash').length,0)
+ assert.equal(receipts(paid,'2026-12-15').length,0)
+ assert.equal(report(paid,date).transactions[0].method,'Cash')
+})
+test('Shopping list deletions, links, duplicates and removals keep spending separate',()=>{
+ let s=run(opened,'Add supply',{item:'Shampoo',quantity:'2'},staff)
+ const id=s.supplies[0].id
+ const removed=run(s,'Remove supply',{},staff,now,id)
+ assert.throws(()=>run(removed,'Bought',{},staff,now,id))
+ assert.equal(monthly(removed,'2026-12').purchases.length,0)
+ s=run(s,'Bought',{},staff,now,id)
+ assert.equal(monthly(s,'2026-12').unlinked.length,1)
+ assert.equal(report(s,date).costs,0)
+ const f={...expense,method:'Card',['supply_'+id]:'on'}
+ const linked=run(s,'Expense',f,staff)
+ assert.equal(monthly(linked,'2026-12').unlinked.length,0)
+ assert.equal(report(linked,date).costs,10000)
+ assert.equal(report(linked,date).expected,report(opened,date).expected)
+ assert.throws(()=>run(linked,'Expense',f,staff))
+ assert.throws(()=>run(linked,'Restore supply',{},staff,now,id))
+ assert.throws(()=>run({...s,signed:{'2026-12':{}}},'Restore supply',{},staff,now,id))
+})
+test('Each expense change has a responsible employee, amount, details and photo history',()=>{
+ let s=run(opened,'Expense',expense,staff)
+ const id=s.entries.at(-1).id
+ const f={reason:'Pens',category:'Stationery',actual:'70',receipt:'file1'}
+ s=run(s,'Update expense',f,staff,now,id)
+ s=run(s,'Update expense',{...f,receipt:'file2'},staff,now+60000,id)
+ const e=s.entries.find(x=>x.id===id)
+ assert.equal(e.edits.length,2)
+ assert.equal(e.edits[0].staff,staff.id)
+ assert.match(e.edits[0].changes.join(' '),/R100.*R70.*Shampoo.*Pens.*Receipt added/)
+ assert.deepEqual(e.edits[1].changes,['Receipt replaced'])
+ assert.equal(report(s,date).returned,3000)
+})
+test('Removing a staff member preserves history, rejects active shifts and disables punches',()=>{
+ assert.throws(()=>run(opened,'Remove employee',{},owner,now,staff.id),/shift/)
+ const ended=run(opened,'Clock',{direction:'out',reason:'Leaving early'},staff,now+3600000)
+ assert.throws(()=>run(ended,'Remove employee',{},staff,now+3600000,staff.id))
+ const s=run(ended,'Remove employee',{},owner,now+3600000,staff.id)
+ assert.throws(()=>punch(s),/inactive/)
+ assert.equal(monthly(s,'2026-12').team[0].minutes,60)
+ assert.equal(staffView(s,guest).retired,undefined)
+})
+test('Closure records include only overlapping months and keep elapsed time on early reopening',()=>{
+ const f={reason:'Holiday',from:'2026-12-31T13:00',to:'2027-01-02T08:00'}
+ const s=run(base,'Block',f)
+ assert.equal(closures(s,'2027-01')[0].reason,'Holiday')
+ assert.equal(monthly(s,'2026-12').closures.length,1)
+ assert.throws(()=>run(s,'Block',f))
+ const ended=run(s,'Unblock',s.blocks[0],owner,at('2027-01-01'))
+ assert.equal(closures(ended,'2027-01').length,0)
+ assert.equal(closures(ended,'2026-12').length,1)
+})
+
+test('A till advance reduces the physical drawer, then posts only actual spend and returns change once',()=>{
+ const s=run(opened,'Expense',{...expense,advance:'yes'},staff)
+ const id=s.entries.at(-1).id
+ assert.equal(monthly(s,'2026-12').spent,0)
+ assert.equal(report(s,date).expected,20000)
+ assert.equal(report(s,date).outstanding,10000)
+ assert.throws(()=>run(s,'Close',{amount:'200'},staff),/advance/)
+ assert.throws(()=>run(opened,'Expense',{...expense,advance:'yes',method:'Card'},staff))
+ const done=run(s,'Update expense',{reason:'Pens',category:'Stationery',actual:'65.50'},staff,now,id)
+ assert.equal(monthly(done,'2026-12').spent,6550)
+ assert.equal(report(done,date).expected,23450)
+ assert.equal(report(done,date).outstanding,0)
+ assert.equal(report(run(done,'Close',{amount:'234,50'},staff),date).closed.amount,23450)
+})

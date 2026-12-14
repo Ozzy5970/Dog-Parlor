@@ -83,7 +83,7 @@ test('Staff session cannot read owner reports, load codes, fetch receipts or clo
 
 test('A booking code grants only one command key on an active shift',async()=>{
  env.TABLET_PIN_PEPPER='synthetic-test-secret'.repeat(3)
- dbState={...dbState,requiresOpening:true,shifts:[{staff:'b',id:uid(),name:'Mia',start:new Date().toISOString()}]}
+ dbState={...dbState,requiresOpening:true,entries:[{id:uid(),kind:'Float',at:new Date().toISOString(),amount:0}],shifts:[{staff:'b',id:uid(),name:'Mia',start:new Date().toISOString()}]}
  const begin=await send({mode:'staff',beginBooking:true,pin:'1111'},'staff')
  assert.ok(begin.bookingPass)
  const {bookingPass}=begin
@@ -101,3 +101,16 @@ test('A booking code grants only one command key on an active shift',async()=>{
  assert.ok((await send({...body,command:{key:uid(),action:'Accept'}},'staff')).message)
 })
 
+
+test('A removed employee loses access and old shifts remain visible to management',async()=>{
+ const original=dbState
+ try{
+  dbState={...dbState,shifts:dbState.shifts.map(x=>({...x,end:new Date().toISOString()}))}
+  const retired=await send({mode:'owner',command:{key:uid(),action:'Remove employee',id:'b',fields:{name:'Mia'}},rev:dbState.rev},'owner')
+  assert.deepEqual(retired.state.retired,['b'])
+  assert.equal(retired.state.shifts.length,1)
+  const clock=await send({mode:'staff',pin:'1111',command:{key:uid(),action:'Clock',fields:{direction:'in'}},rev:dbState.rev},'staff')
+  assert.match(clock.message,/inactive/)
+  assert.equal(dbState.shifts.length,1)
+ }finally{dbState=original}
+})

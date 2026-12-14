@@ -104,6 +104,7 @@ export function seed():Diary{
   for(let i=0;i<(n%3===0?2:1);i++){
    const [category,reason,method,amount]=cost[(n+i)%cost.length]
    s.entries.push({id:uid(),kind:'Expense',category:String(category),amount:Number(amount)*100,method:String(method),reason:String(reason),at:iso(clock(580+i*90)),staff:opener.id,by:opener.name,visit:'',settled:true})
+   if(category==='Grooming supplies')s.supplies!.push({id:uid(),item:'Shampoo',quantity:'2 bottles',at:iso('08:00'),by:opener.name,bought:iso(clock(580+i*90)),completedBy:opener.name,completedStaff:opener.id,expense:s.entries.at(-1)!.id})
   }
   const diff=Number(date.slice(-2))===4?-2000:0
   s.entries.push({id:uid(),kind:'Close',amount:report(s,date).expected+diff,at:iso(clock(close+7)),method:'',reason:diff?'Recounted twice. Check change.':'',by:opener.name,staff:opener.id,visit:''})
@@ -117,7 +118,7 @@ export function seed():Diary{
 }
 export function openingSample(){
  const s=seed()
- s.entries=s.entries.filter(x=>x.at.slice(0,10)!==day())
+ s.entries=s.entries.filter(x=>day(Date.parse(x.at))!==day())
  s.shifts=s.shifts.filter(x=>x.end)
  for(const v of s.visits)if(v.date===day()){
   v.status='Booked';delete v.checked;delete v.arrival;delete v.done;delete v.readyAt;delete v.reviewed;delete v.products;delete v.groomer

@@ -71,7 +71,7 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  useEffect(()=>{window.scrollTo(0,0)},[])
  return <div className="gp reports">
  <header><div className="reportWrap between reportNav">
- <div className="line"><img src="/logo-transparent-optimized.png" alt="Groomers"/><b>Management</b></div>
+ <div className="line"><b>Management</b></div>
  <div className="line">{demo&&<span className="demoTag">Sample figures</span>}<button aria-label="Close monthly reports" disabled={busy} onClick={close}><X/></button></div>
  </div></header>
  <main className="reportWrap">
@@ -84,7 +84,7 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  {error&&!panel&&<p role="alert" className="bad">{error}</p>}
  <div className="totals">
  <section className="mint"><div>Money in<ArrowDownLeft/></div><strong>{amount(received)}</strong><small>{days.length} trading days{refunds?' · '+amount(refunds)+' refunded':''}</small></section>
- <button className="peach" onClick={()=>view('costs')}><div>Expenses<ArrowUpRight/></div><strong>{amount(spent)}</strong><small>{expenses.length} purchases <ChevronRight/></small></button>
+ <button className="peach" onClick={()=>view('costs')}><div>Expenses<ArrowUpRight/></div><strong>{amount(spent)}</strong><small>{expenses.length} {expenses.length===1?'expense':'expenses'}{data.missing.length?' · '+data.missing.length+' without photos':''} <ChevronRight/></small></button>
  <section className="sky"><div>After expenses<Wallet/></div><strong>{amount(received-spent)}</strong><small>Receipts minus expenses</small></section>
  <button className="lilac" onClick={()=>view('tasks')}><div>Dogs groomed<PawPrint/></div><strong>{visits.length}</strong><small>{pickups} picked up · {deliver} delivered <ChevronRight/></small></button>
  </div>
@@ -108,6 +108,16 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  <span>{amount(x.received)}</span><span>{amount(x.costs)}</span><b>{amount(x.received-x.costs)}</b><ChevronRight/></button>)}</div>:<p>No cash-ups recorded.</p>}
  </section>
  </div>
+ {days.some(d=>d.outstanding>0)&&<button className="attention" onClick={()=>view('costs')}><TriangleAlert/>Shopping cash to settle · {amount(days.reduce((n,d)=>n+d.outstanding,0))}<ChevronRight/></button>}
+ <section className="reportCard monthDetails">
+ <details><summary>Shopping list purchases ({data.purchases.length})</summary>
+ {data.purchases.map(x=><div className="between entry" key={x.id}><span><b>{x.item}</b> · {x.quantity}<small>{nice(stamp(x.bought!).slice(0,10))} · {x.completedBy}</small></span>
+ {x.expense?<button onClick={()=>{const e=expenses.find(t=>t.id===x.expense);if(e)showDay(stamp(e.at).slice(0,10))}}>View cash-up</button>:<small>Check expense</small>}</div>)}
+ {!data.purchases.length&&<p>No items marked bought.</p>}</details>
+ <details><summary>Closures ({data.closures.length})</summary>
+ {data.closures.map(x=><div className="entry" key={x.from}><b>{x.reason||'Closed'}</b><small>{stamp(x.from).replace('T',' ')} – {stamp(x.to).replace('T',' ')} {x.by&&' · '+x.by}</small></div>)}
+ {!data.closures.length&&<p>No recorded closures.</p>}</details>
+ </section>
  <section className="reportCard peopleTable">
  <div className="between"><h2>Staff attendance</h2><button disabled={!team.length||exporting||offline} onClick={()=>download('attendance')}><Download/>Attendance PDF</button></div>
  <div className="staffLine colTitles"><span>Employee</span><span>Days in</span><span>Hours worked</span><span>Projected hours</span><span/></div>
@@ -154,6 +164,8 @@ export default function Reports({offline,s,token,close,busy,error,run}:Props){
  <label>Finish<input name="end" required type="datetime-local" max={local()} defaultValue={shift.end?stamp(shift.end):''}/></label><label>Reason for correction<input name="reason" required/></label><button className="handover"><Clock3/>Save correction</button></form>}
  {panel==='sign'&&<form className="stack" onSubmit={async e=>{e.preventDefault();if(await run(signed?'Reopen month':'Review month',{month,...fields(e.currentTarget)},''))dismiss()}}>
  <h3>{monthTitle(month)}</h3>
+ {!signed&&data.missing.length>0&&<p>{data.missing.length} expenses without photos. Check the slips.</p>}
+ {!signed&&data.unlinked.length>0&&<p>{data.unlinked.length} shopping items without linked expenses.</p>}
  {signed&&<label>Reason to reopen<input name="reason" required/></label>}<button className="handover"><Check/>{signed?'Reopen month':'Sign off month'}</button></form>}
  </ReportPanel>}
  </div>
