@@ -15,7 +15,7 @@ export type ExpenseEdit={at:string,by:string,staff:string,changes:string[]}
 export type Entry={amendment?:{from:number,to:number},advance?:boolean,edits?:ExpenseEdit[],settled?:boolean,updatedBy?:string,updatedAt?:string,linked?:string,receipt?:string,category?:string,staff?:string,id:string,visit:string,kind:'Payment'|'Refund'|'Extra'|'Discount'|'Expense'|'Return'|'Float'|'Close'|'Reopen',amount:number,method:string,reason:string,by:string,at:string}
 export type Shift={id:string,staff:string,name:string,start:string,end?:string,reason?:string}
 export type Supply={id:string,item:string,quantity:string,by:string,at:string,bought?:string,completedBy?:string,completedStaff?:string,expense?:string,removed?:string}
-export type Diary={retired?:string[],supplies?:Supply[],planned?:Record<string,Record<string,number>>,pauseUntil?:string,options?:Option[],signed?:Record<string,{by:string,at:string,staff?:string}>,onDuty?:number,requiresOpening?:boolean,rev:number,services:Service[],visits:Visit[],entries:Entry[],shifts:Shift[],limit:number,notice:number,interval:number,advance:number,paused:boolean,wa:string,
+export type Diary={launchLocked?:boolean,retired?:string[],supplies?:Supply[],planned?:Record<string,Record<string,number>>,pauseUntil?:string,options?:Option[],signed?:Record<string,{by:string,at:string,staff?:string}>,onDuty?:number,requiresOpening?:boolean,rev:number,services:Service[],visits:Visit[],entries:Entry[],shifts:Shift[],limit:number,notice:number,interval:number,advance:number,paused:boolean,wa:string,
  contact?:{address:string,phone:string,email:string},hours:Record<string,string[]>,blocks:{from:string,to:string,reason?:string,by?:string,staff?:string}[],
  events:{onDuty?:{id:string,name:string}[],visits?:string[],work?:string,staff?:string,details?:string,at:string,by:string,action:string,id:string,reason:string}[]}
 export type Fields=Record<string,string>
@@ -50,7 +50,7 @@ export function familyBalances(s:Diary,v:Visit){
  return s.visits.filter(x=>x.group===v.group&&x.date===v.date&&tel(x.phone)===tel(v.phone)&&
  !x.legacy&&['Booked','Here','Ready','With driver','Collected'].includes(x.status)&&total(s,x).due>0)
 }
-export const pausedNow=(s:Diary,now=Date.now())=>s.paused&&(!s.pauseUntil||Date.parse(s.pauseUntil)>now)
+export const pausedNow=(s:Diary,now=Date.now())=>!!s.launchLocked||s.paused&&(!s.pauseUntil||Date.parse(s.pauseUntil)>now)
 export function options(s:Diary):Option[]{
  return s.options??['Trim & tidy','Body clip','Trim feet','Trim face','Clean under tail','Clean shave face','Shave tummy','Scissor cut all over','Blade #3','Blade 3/4','Blade #4','Blade #5','Blade #7','Summer cut','Puffy legs','Breed groom','Thin out','Wash & blow dry','Brush','Dip','Special shampoo','Nails','Glands','Clean ears','Discuss cut'].map((name,i)=>({name,id:'opt'+i,price:null}))
 }
@@ -294,6 +294,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    s.signed[m]={at:iso,by:a.name,staff:a.id}
   }else{why();demand(s.signed[m],'Month is open.');delete s.signed[m]}
  }else if(op==='Pause'){
+  demand(!s.launchLocked,'Online requests are paused for setup.')
   demand(f.state==='pause'||f.state==='resume','Choose pause or resume.')
   s.paused=f.state==='pause'
   delete s.pauseUntil
@@ -543,9 +544,9 @@ export function publicView(s:Diary){
  const {notice,interval,advance,wa,hours,paused,pauseUntil}=s
  // Public responses are allow-listed. Private metadata added later stays private.
  const contact=s.contact?{address:s.contact.address,email:s.contact.email,phone:s.contact.phone}:undefined
- const services=s.services.filter(x=>x.active).map(({id,name,price,mins,size,active,included})=>({id,name,price,mins,size,active,included}))
+ const services=s.services.filter(x=>x.active).map(({id,name,price,mins,size,active,included})=>({id,name,price:s.launchLocked?0:price,mins,size,active,included}))
  const visible=options(s).filter(x=>services.some(y=>['','Summer cut','Trim & tidy'].some(c=>preset(s,y,c).includes(x.id))))
- return {options:visible.map(({name,id})=>({id,name,price:null})),pauseUntil,contact,rev:0,notice,interval,advance,wa,hours,paused,services,limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
+ return {launchLocked:s.launchLocked,options:visible.map(({name,id})=>({id,name,price:null})),pauseUntil,contact,rev:0,notice,interval,advance,wa,hours,paused:!!s.launchLocked||paused,services,limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
 }
 export function staffView(s:Diary,a:Actor,now=Date.now()):Diary{
  if(a.role==='owner')return s

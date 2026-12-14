@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || (import.meta.env.PROD ? 'https://pzwlqdyqdtkkfsbkakqw.supabase.co' : '')
+// Browser publishable key only. Never use a service credential here.
+export const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || (import.meta.env.PROD ? 'sb_publishable_zDskjrePx3o3tMtA1vulkg_xdXPF0IV' : '')
 
 if (import.meta.env.VITE_REHEARSAL !== 'yes' && (!supabaseUrl || !supabaseAnonKey)) {
   console.warn('Missing Supabase environment variables. Please check your .env file.')

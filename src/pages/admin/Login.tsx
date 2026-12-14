@@ -54,7 +54,7 @@ export default function Login() {
           <Shield className="w-6 h-6 stroke-[2]" />
         </div>
         <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight font-sans">Staff sign-in</h1>
-        <p className="text-slate-500 mt-2 text-sm font-medium">Use the shared tablet account to open the diary.</p>
+        <p className="text-slate-500 mt-2 text-sm font-medium">Sign in as the owner to open the shared tablet.</p>
       </div>
 
       {error && (

@@ -17,7 +17,7 @@ Deno.serve(async req=>{
  try{
   const text=await req.text()
   if(text.length>700000)return fail('Please shorten your notes.')
-  const {mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass}=JSON.parse(text)
+  const {pairTablet,mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass}=JSON.parse(text)
   const publicRequest=mode==='web'
   if(mode!==undefined&&!['web','staff','owner'].includes(mode))return fail('Invalid request.')
   if(command&&(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.key)||typeof command.key!=='string'||typeof command.action!=='string'))return fail('Invalid request.')
@@ -33,10 +33,21 @@ Deno.serve(async req=>{
   const web=mode==='web'
   let actor:Actor={id:'',name:'Online',role:'public'}
   let business=Deno.env.get('DIARY_BUSINESS_ID')
+  let pepper=Deno.env.get('TABLET_PIN_PEPPER')
+  let device=''
+  if(!business||pairTablet){
+   const {data:config,error}=await db.rpc('diary_runtime')
+   if(error||!config?.business||(business&&business!==config.business))return fail('Diary configuration unavailable.')
+   business=config.business
+   pepper=config.pepper
+   device=config.device
+  }
   if(!web){
    const {data:{user}}=await db.auth.getUser((req.headers.get('authorization')||'').replace(/^Bearer /i,''))
    if(!user)return fail('Please sign in again.')
-   const {data}=await db.from('profiles').select('role,business_id,full_name,email').eq('id',user.id).single()
+   const {data:profile,error:profileError}=await db.from('profiles').select('role,business_id,full_name,email').eq('id',user.id).single()
+   const tablet=device&&user.email_confirmed_at&&user.email==='desk-'+device+'@tablet.invalid'
+   const data=tablet&&!profile&&profileError?.code==='PGRST116'?{role:'staff',business_id:business,full_name:'Work tablet',email:''}:profile
    if(!data||!business||data.business_id!==business||!['owner','staff'].includes(data.role))return fail('No access.')
    actor={id:user.id,name:data.full_name||data.email,role:data.role}
    business=data.business_id
@@ -51,11 +62,26 @@ Deno.serve(async req=>{
   // A booking starts with a code. Return a short-lived, signed authorisation
   // bound to this tablet, shift and command key without retaining the code.
   async function mac(value:string){
-   const key=Deno.env.get('TABLET_PIN_PEPPER')
+   const key=pepper
    if(!key||key.length<32)throw Error()
    const encoder=new TextEncoder()
    const secret=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
    return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',secret,encoder.encode(value))),x=>x.toString(16).padStart(2,'0')).join('')
+  }
+  // A verified owner can start a separate, restricted device session. The
+  // random device identifier is stored privately. No mail or link is sent.
+  if(pairTablet){
+   if(web||mode!=='owner'||actor.role!=='owner'||!device||command||employee||beginBooking)return fail('Owner login required.')
+   const email='desk-'+device+'@tablet.invalid'
+   const {data:link,error}=await db.auth.admin.generateLink({type:'magiclink',email})
+   if(error||!link?.properties?.hashed_token||link.user?.email!==email)return fail('Unable to prepare the tablet account.')
+   const id=link.user.id
+   const {data:old,error:readError}=await db.from('profiles').select('role,business_id').eq('id',id).maybeSingle()
+   if(readError||old)return fail('Tablet account unavailable.')
+   const deviceAuth=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
+   const {data:paired,error:loginError}=await deviceAuth.auth.verifyOtp({type:'email',token_hash:link.properties.hashed_token})
+   if(loginError||!paired?.session||paired.user?.id!==id)return fail('Unable to sign in the tablet.')
+   return respond({tablet:{access_token:paired.session.access_token,refresh_token:paired.session.refresh_token}})
   }
   const quick=command&&instant(command.action)
   if(quick&&authActor.role==='staff')actor={...authActor,name:'Work tablet'}
@@ -83,6 +109,7 @@ Deno.serve(async req=>{
   const {data,error}=await db.rpc('diary_read',{b:business,k})
   if(error||!data?.state)throw Error()
   const s:Diary=data.state
+  if(s.launchLocked&&(web&&command||command?.action==='Pause'))return fail('Online requests are paused for setup.')
   if(actor.role==='staff'&&s.retired?.includes(actor.id))return fail('This staff code is inactive.')
   if(authActor.role==='staff'&&(beginBooking||command?.action==='Book')){
    if(s.requiresOpening){

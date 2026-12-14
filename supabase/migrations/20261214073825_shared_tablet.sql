@@ -1,4 +1,4 @@
--- Apply to the isolated pilot after the initial diary migration.
+-- Private receipt storage, staff credentials and runtime configuration.
 create table parlour_private.operators (
  business uuid references public.businesses(id), id uuid default gen_random_uuid(),
  name text not null, code_hash text not null, primary key(business,id),unique(business,code_hash)
@@ -42,3 +42,20 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
  values('parlour-receipts','parlour-receipts',false,500000,array['image/jpeg']);
 update parlour_private.snapshots set state=state||'{"requiresOpening":true}'::jsonb;
 
+
+
+create table parlour_private.runtime(
+ business uuid primary key references public.businesses(id), key_id uuid not null,
+ device uuid not null default gen_random_uuid()
+);
+alter table parlour_private.runtime enable row level security;
+revoke all on parlour_private.runtime from public,anon,authenticated;
+insert into parlour_private.runtime(business,key_id)
+ select id,vault.create_secret(gen_random_uuid()::text||gen_random_uuid()::text,'parlour-pin-'||id::text)
+ from public.businesses;
+create function public.diary_runtime() returns jsonb language sql security definer set search_path='' as $$
+ select jsonb_build_object('business',r.business,'pepper',k.decrypted_secret,'device',r.device)
+ from parlour_private.runtime r join vault.decrypted_secrets k on k.id=r.key_id
+$$;
+revoke all on function public.diary_runtime() from public,anon,authenticated;
+grant execute on function public.diary_runtime() to service_role;

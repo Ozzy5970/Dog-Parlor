@@ -193,9 +193,7 @@ export default function Layout({ children }: LayoutProps) {
             <div className="flex justify-center space-x-4 mb-1">
               <Link to="/privacy" className="text-slate-500 hover:text-indigo-600 transition-colors focus:outline-none focus:underline">Privacy Policy</Link>
               <span className="text-slate-300 font-normal">•</span>
-              <Link to="/terms" className="text-slate-500 hover:text-indigo-600 transition-colors focus:outline-none focus:underline">Terms</Link>
-              <span className="text-slate-300 font-normal">•</span>
-              <Link to="/booking-policy" className="text-slate-500 hover:text-indigo-600 transition-colors focus:outline-none focus:underline">Booking Policy</Link>
+              <Link to="/admin/login" className="text-slate-500 hover:text-indigo-600">Staff sign-in</Link>
             </div>
           )}
           <p>© {new Date().getFullYear()} Dog Parlour. All rights reserved.</p>

@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import Choose from './Choose'
 import { supabase } from '../lib/supabase'
 import { 
   CalendarRange, 
   Scissors, 
   MapPin, 
-  Clock, 
+
   CheckCircle2, 
   Phone, 
   Sparkles,
@@ -13,15 +14,6 @@ import {
   Copy,
   ExternalLink
 } from 'lucide-react'
-
-interface Service {
-  id: string
-  name: string
-  description: string | null
-  dog_size: string | null
-  duration_minutes: number
-  price_cents: number
-}
 
 interface BusinessDetails {
   name: string
@@ -37,7 +29,7 @@ interface BusinessDetails {
 
 export default function Home() {
   const [business, setBusiness] = useState<BusinessDetails | null>(null)
-  const [services, setServices] = useState<Service[]>([])
+
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
 
@@ -54,7 +46,7 @@ export default function Home() {
         if (bizData) {
           setBusiness({
             name: bizData.name,
-            phone: bizData.phone,
+            phone: /^\+?[0-9 ()-]{9,22}$/.test(bizData.phone||'') ? bizData.phone : null,
             email: bizData.email,
             address_line_1: bizData.address_line_1,
             suburb: bizData.suburb,
@@ -64,16 +56,6 @@ export default function Home() {
             country: bizData.country
           })
 
-          const { data: servicesData } = await supabase
-            .from('services')
-            .select('id, name, description, dog_size, duration_minutes, price_cents')
-            .eq('business_id', bizData.id)
-            .eq('is_active', true)
-            .order('sort_order', { ascending: true })
-
-          if (servicesData) {
-            setServices(servicesData)
-          }
         }
       } catch (err) {
         console.error('Error loading home page data:', err)
@@ -103,11 +85,7 @@ export default function Home() {
     return () => {
       elements.forEach((el) => observer.unobserve(el))
     }
-  }, [loading, services])
-
-  const formatPrice = (cents: number): string => {
-    return `R ${(cents / 100).toFixed(2)}`
-  }
+  }, [loading])
 
   // De-duplicates address fields if parts of city/province/postal are already inside address_line_1
   const renderAddress = () => {
@@ -240,7 +218,7 @@ export default function Home() {
         </h1>
         
         <p className="text-base sm:text-lg text-slate-700 mb-8 max-w-xl leading-relaxed font-semibold">
-          Book grooming appointments online with Groomers Dog Parlour in Plumstead, Cape Town.
+          Find the right groom for your dog at Groomers Dog Parlour in Plumstead, Cape Town.
         </p>
         
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center w-full animate-slideUp-delayed">
@@ -249,7 +227,7 @@ export default function Home() {
             className="inline-flex items-center justify-center w-full sm:w-auto px-8 py-4 border border-transparent text-sm font-black rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer gap-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 active:translate-y-0.5"
           >
             <CalendarRange className="w-5 h-5 stroke-[2.5]" />
-            <span>Book an Appointment</span>
+            <span>Choose a groom</span>
           </Link>
           {business?.phone && (
             <a
@@ -293,76 +271,11 @@ export default function Home() {
         <div className="text-center space-y-2 reveal">
           <h2 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Dog Grooming Services</h2>
           <p className="text-sm text-slate-700 font-semibold max-w-lg mx-auto">
-            Choose from our range of services tailored specifically for different dog sizes.
+            Start with your dog’s size, then choose a full groom or a simple visit.
           </p>
         </div>
 
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-pulse">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-white h-48 rounded-xl border border-slate-200 p-6 space-y-4">
-                <div className="h-4 bg-slate-200 rounded w-2/3"></div>
-                <div className="h-3 bg-slate-200 rounded w-1/2"></div>
-                <div className="h-3 bg-slate-200 rounded w-full"></div>
-              </div>
-            ))}
-          </div>
-        ) : services.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-            {services.map((service, index) => {
-              const delayClass = index % 3 === 0 ? '' : index % 3 === 1 ? 'delay-120' : 'delay-240';
-              return (
-                <div 
-                  key={service.id} 
-                  className={`bg-white rounded-2xl shadow-xs border border-slate-200/80 p-5 flex flex-col justify-between hover:border-indigo-200 hover:shadow-md hover:-translate-y-1 transition-all duration-200 reveal ${delayClass}`}
-                >
-                <div className="space-y-3">
-                  <div className="flex justify-between items-start gap-2">
-                    <h3 className="font-extrabold text-slate-900 text-sm leading-tight capitalize">
-                      {service.name}
-                    </h3>
-                    <span className="text-[10px] font-black uppercase text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md shrink-0">
-                      {service.dog_size || 'All Sizes'}
-                    </span>
-                  </div>
-                  {service.description && (
-                    <p className="text-xs text-slate-700 leading-relaxed font-semibold">
-                      {service.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
-                  <span className="text-slate-700 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{service.duration_minutes} mins</span>
-                  </span>
-                  <span className="text-slate-900 font-extrabold">
-                    {formatPrice(service.price_cents)}
-                  </span>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        ) : (
-          /* Fallback generic services list */
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-2 hover:-translate-y-1 hover:shadow-md transition-all duration-200 reveal">
-              <h3 className="font-extrabold text-slate-900 text-sm">Full Grooming</h3>
-              <p className="text-xs text-slate-700 font-semibold">Includes bath, blow-dry, brush-out, hair cut, nail clipping, and ear cleaning.</p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-2 hover:-translate-y-1 hover:shadow-md transition-all duration-200 reveal delay-120">
-              <h3 className="font-extrabold text-slate-900 text-sm">Bath and Brush</h3>
-              <p className="text-xs text-slate-700 font-semibold">Includes warm bath, blow-dry, brush-out, and nail clipping.</p>
-            </div>
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-2 hover:-translate-y-1 hover:shadow-md transition-all duration-200 reveal delay-240">
-              <h3 className="font-extrabold text-slate-900 text-sm">Nail Clipping</h3>
-              <p className="text-xs text-slate-700 font-semibold">Quick service to trim and shape your pet's nails safely.</p>
-            </div>
-          </div>
-        )}
-
+        <Choose home/>
         <div className="flex items-center justify-center gap-2 p-3 bg-slate-50 border border-slate-200/60 rounded-xl max-w-xl mx-auto">
           <Info className="w-4 h-4 text-slate-550 shrink-0" />
           <span className="text-[11px] font-bold text-slate-700">
@@ -374,8 +287,8 @@ export default function Home() {
       {/* 4. HOW BOOKING WORKS */}
       <section className="bg-slate-50 border border-slate-200/60 rounded-3xl p-8 sm:p-10 max-w-4xl mx-auto space-y-8">
         <div className="text-center space-y-2">
-          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">How Online Booking Works</h2>
-          <p className="text-xs sm:text-sm text-slate-700 font-semibold">Request your dog's next grooming session in three steps.</p>
+          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">How to plan your visit</h2>
+          <p className="text-xs sm:text-sm text-slate-700 font-semibold"></p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
@@ -383,9 +296,9 @@ export default function Home() {
             <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl">
               <CalendarRange className="w-6 h-6" />
             </div>
-            <h3 className="font-extrabold text-slate-900 text-sm">1. Choose Service & Time</h3>
+            <h3 className="font-extrabold text-slate-900 text-sm">1. Choose a groom</h3>
             <p className="text-xs text-slate-700 leading-relaxed font-semibold">
-              Select your dog's size, desired treatment, and pick an available date and time slot.
+              Choose your dog’s size and let us know how much length to keep.
             </p>
           </div>
 
@@ -393,9 +306,9 @@ export default function Home() {
             <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl">
               <Scissors className="w-6 h-6" />
             </div>
-            <h3 className="font-extrabold text-slate-900 text-sm">2. Submit Request</h3>
+            <h3 className="font-extrabold text-slate-900 text-sm">2. Tell us about your dog</h3>
             <p className="text-xs text-slate-700 leading-relaxed font-semibold">
-              Provide your details and pet profile to send the request directly to our staff.
+              Tell us about allergies, tangles and anything that helps your dog feel at ease.
             </p>
           </div>
 
@@ -403,9 +316,9 @@ export default function Home() {
             <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl">
               <CheckCircle2 className="w-6 h-6" />
             </div>
-            <h3 className="font-extrabold text-slate-900 text-sm">3. Receive Confirmation</h3>
+            <h3 className="font-extrabold text-slate-900 text-sm">3. Confirm your visit</h3>
             <p className="text-xs text-slate-700 leading-relaxed font-semibold">
-              Our team reviews the schedule and confirms your booking request via message.
+              Agree on the time, price and any extras with our team before the visit.
             </p>
           </div>
         </div>

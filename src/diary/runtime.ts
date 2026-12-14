@@ -1,6 +1,6 @@
 // Keep sample names, codes, local persistence and data generation out of the live build.
 import * as rehearsal from './sample'
-export const demo = import.meta.env.VITE_REHEARSAL === 'yes'
+export const demo = import.meta.env.DEV && import.meta.env.VITE_REHEARSAL === 'yes'
 export const guest = rehearsal.guest
 function unavailable(): never {
   throw new Error('Sample data is unavailable.')

@@ -73,9 +73,13 @@ function ServicePicker({s,dog,change,web}:{s:Diary,dog:Dog,change:(patch:Partial
  {sv&&!basic&&<div className="includedNote">{description[dog.cut]} {included.length>0&&<span>Included · {included.map(x=>x==='Nails'?'Nail trim':x).join(', ')}</span>}</div>}
  </>
 }
-export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:string,save:Save,previous?:Visit}){
- const blank:Dog={name:'',breed:'',care:'',service:'',pet:'',note:'',cut:cuts[0],size:'Small'}
- const [dogs,set]=useState<Dog[]>([previous?{...blank,name:previous.name,breed:previous.breed,size:['Small','Medium','Large'].find(x=>x.toLowerCase()===previous.size.toLowerCase())||'Small',service:s.services.some(x=>x.active&&x.id===previous.service)?previous.service:'',cut:previous.cut||cuts[0],pet:previous.pet,behaviour:previous.temper||previous.behaviour,care:previous.care}:blank])
+export function Booking({s,web,date,save,previous,initial}:{initial?:Pick<Dog,"size"|"service"|"cut">,s:Diary,web:boolean,date:string,save:Save,previous?:Visit}){
+ const blank:Dog={name:'',breed:'',care:'',service:'',pet:'',note:'',cut:cuts[0],size:web?'':'Small'}
+ const [dogs,set]=useState<Dog[]>([previous?{...blank,name:previous.name,breed:previous.breed,size:['Small','Medium','Large'].find(x=>x.toLowerCase()===previous.size.toLowerCase())||'Small',service:s.services.some(x=>x.active&&x.id===previous.service)?previous.service:'',cut:previous.cut||cuts[0],pet:previous.pet,behaviour:previous.temper||previous.behaviour,care:previous.care}:{...blank,...initial}])
+ const firstSize=initial?.size,firstService=initial?.service,firstCut=initial?.cut
+ useEffect(()=>{
+  if(firstSize&&firstService&&firstCut)set(old=>old.map((d,i)=>i?d:{...d,size:firstSize,service:firstService,cut:firstCut}))
+ },[firstSize,firstService,firstCut])
  const [transport,setTransport]=useState('None'),[token,verify]=useState(''),[attempt,retry]=useState(0)
  const [key]=useState(uid)
  const [when,setDate]=useState(()=>{
@@ -112,15 +116,15 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  <label>Mobile number<input name="phone" type="tel" defaultValue={previous?.phone} required maxLength={22}/></label></div>
  <label>Email (optional)<input name="email" type="email" maxLength={254} defaultValue={previous?.email}/></label>
  {dogs.map((dog,i)=><div className="block stack" key={i}>
- {dogs.length>1&&<div className="between"><h3>Dog {i+1}</h3><button type="button" onClick={()=>set(dogs.filter((_,j)=>j!==i))}><Trash2 size={16}/> Remove</button></div>}
+ {dogs.length>1&&<div className="between"><h3>Dog {i+1}</h3>{(!initial||i>0)&&<button type="button" onClick={()=>set(dogs.filter((_,j)=>j!==i))}><Trash2 size={16}/> Remove</button>}</div>}
  <div className="two"><label>Dog’s name<input required maxLength={60} value={dog.name} onChange={e=>update(i,{name:e.target.value})}/></label>
  <label>Breed<input required value={dog.breed} onChange={e=>update(i,{breed:e.target.value})}/></label></div>
- <div className="stack"><label>Size<select value={dog.size} onChange={e=>{
+ {initial&&i===0?<b>{initial.size} dog · {initial.cut==="No cut"?s.services.find(x=>x.id===initial.service)?.name:initial.cut}</b>:<div className="stack"><label>Size<select required value={dog.size} onChange={e=>{
   const size=e.target.value,current=s.services.find(x=>x.id===dog.service)
   const match=current&&s.services.find(x=>x.active&&['','All',size].includes(x.size)&&serviceName(x.name)===serviceName(current.name))
   update(i,{size,plan:'',service:match?.id||'',extras:'',cut:match?dog.cut:cuts[0]})
- }}>{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
- <ServicePicker s={s} web={web} dog={dog} change={obj=>update(i,obj)}/></div>
+ }}>{web&&<option value="">Select size</option>}{['Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
+ {dog.size&&<ServicePicker s={s} web={web} dog={dog} change={obj=>update(i,obj)}/>}</div>}
  {!web&&<Plan dog={dog} s={s} change={obj=>update(i,obj)}/>}
  <Questions dog={dog} online={web} change={obj=>update(i,obj)}/>
  <label>Instructions for the groomer {dog.cut==='Custom cut'?'':'(optional)'}<textarea required={dog.cut==='Custom cut'} value={dog.note} placeholder="Please leave the tail and paws fluffy…" onChange={e=>update(i,{note:e.target.value})}/></label>

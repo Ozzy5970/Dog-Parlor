@@ -174,3 +174,19 @@ test('Transport and multi-dog requests reach staff without returning private inf
   assert.equal(dbState.visits[1].address,'1 Demo Street')
  }finally{dbState=before}
 })
+
+test('Public launch guard hides provisional amounts, denies intake, and pairing is owner-only',async()=>{
+ const original=globalThis.fakeDatabase.rpc
+ globalThis.fakeDatabase.rpc=async(name,p)=>name==='diary_runtime'?{data:{business:'shop',device:'test',pepper:'synthetic'.repeat(5)}}:original(name,p)
+ const before=dbState
+ dbState={...s,launchLocked:true}
+ try{
+  const view=await send({mode:'web'})
+  assert.equal(view.state.paused,true)
+  assert.equal(view.state.services[0].price,0)
+  assert.deepEqual((await send({mode:'web',date,services:['a']})).times,[])
+  assert.match((await send({mode:'web',command:req(),token:'valid'})).message,/paused/)
+  for(const who of ['staff','none'])assert.ok((await send({mode:'owner',pairTablet:true},who)).message)
+  assert.equal((await send({mode:'web',pairTablet:true})).tablet,undefined)
+ }finally{dbState=before;globalThis.fakeDatabase.rpc=original}
+})

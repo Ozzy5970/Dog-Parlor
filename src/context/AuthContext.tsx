@@ -40,8 +40,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setError('Error retrieving your profile.')
         setProfile(null)
       } else if (!data) {
-        setError('Your account is not linked to a business profile.')
-        setProfile(null)
+        const {data:device}=await supabase.rpc('my_diary_device').maybeSingle()
+        if(device&&(device as Profile).id===userId){
+          setProfile(device as Profile)
+          setError(null)
+        }else{
+          setError('Your account is not linked to a business profile.')
+          setProfile(null)
+        }
       } else {
         setProfile(data as Profile)
         setError(null)

@@ -11,7 +11,7 @@ import type {ReactNode} from 'react'
 import {BookOpen,Users,ShoppingBasket,Clock3,Ellipsis,Plus,CalendarDays,ChevronLeft,ChevronRight,X,Search,Check,MessageCircle,Bell,Phone,TriangleAlert,Truck,Scissors,Wallet,Settings,ChartColumn,Globe,LogOut,RotateCcw,UserRound,Volume2,PawPrint} from 'lucide-react'
 import {active,responsible,familyBalances,instant,apply,at,day,holds,money,plus,report,stamp,tel,total,uid} from '../../supabase/functions/_shared/diary'
 import type {Actor,Command,Diary,Fields,Visit} from '../../supabase/functions/_shared/diary'
-import {supabase} from '../lib/supabase'
+import {supabase,supabaseUrl,supabaseAnonKey} from '../lib/supabase'
 import {demo,people,practiceStaff,guest,cache,fromCache,checkDemoPassword} from './runtime'
 import {Booking,Times} from './Booking'
 import {fields,nice} from './format'
@@ -231,7 +231,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
     if(!await checkDemoPassword(f.password)||epoch!==accessEpoch.current)throw Error()
     unlock('practice')
    }else{
-    const isolated=createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'owner-review'}})
+    const isolated=createClient(supabaseUrl,supabaseAnonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'owner-review'}})
     const result=await isolated.auth.signInWithPassword({email:f.email,password:f.password})
     const token=result.data.session?.access_token
     if(!token)throw Error()
@@ -451,7 +451,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  <div className="two">{button('Cash-up','Cash-up','',<Wallet/>)}{button('Expenses','Expenses','',<Wallet/>)}</div>
  <div className="two">{button('Shopping list','Shopping list','',<ShoppingBasket/>)}{button('Services & prices','Price list','',<Scissors/>)}</div>
  {button('Find a receipt','Receipts','',<Search/>)}
- {button(paused?'Resume online requests':'Pause online requests','Pause','',<CalendarDays/>)}
+ {s.launchLocked?<p>Online requests paused for setup</p>:button(paused?'Resume online requests':'Pause online requests','Pause','',<CalendarDays/>)}
 
  {button('Owner login','Owner login','',<UserRound/>,'primary')}
  <details><summary>More tools</summary><div className="stack">
@@ -638,7 +638,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  {!closed&&button('Owner login','Owner login','',null,'bare')}
  {closed&&demo&&button('Start another sample day','Reset')}
  {closed&&button('Owner login','Owner login')}
- {closed&&!demo&&<button onClick={()=>void logout?.()}>Sign out of tablet</button>}
+ {!demo&&<button onClick={()=>void logout?.()}>Sign out of tablet</button>}
  <PrivacyLink/>
  </main>:
  <main className="wrap journal" {...swipe}>
@@ -648,7 +648,7 @@ export default function Parlour({account,logout,web=false,business}:{business?:s
  <button aria-label="Next day" onClick={()=>selectDate(plus(date,1))}><ChevronRight/></button></div>
  <div className="line controls">
  <RequestBell count={requests.length} open={()=>open('Requests')}/>
- {paused&&<button className="pausedWarning" aria-label="Online requests paused. Resume" onClick={()=>open('Pause')}><TriangleAlert/><span>Requests paused</span></button>}
+ {s.launchLocked?<span className="pausedWarning"><TriangleAlert/>Requests paused</span>:paused&&<button className="pausedWarning" aria-label="Online requests paused. Resume" onClick={()=>open('Pause')}><TriangleAlert/><span>Requests paused</span></button>}
  {button('Add booking','Add booking','',<Plus/>,'primary')}</div></div>
 
  <div className="journalPage">

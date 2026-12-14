@@ -102,3 +102,5 @@ input:focus, select:focus, textarea:focus {
 }
 
 
+
+.gp.publicForm{min-height:0;background:white;font-family:inherit}.gp.publicForm .primary{background:#c21829;color:white}
