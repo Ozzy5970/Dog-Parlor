@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import type { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
@@ -32,12 +32,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data, error: profileErr } = await supabase
         .from('profiles')
-        .select('*')
+        .select('id, business_id, email, full_name, role')
         .eq('id', userId)
         .maybeSingle()
 
       if (profileErr) {
-        console.error('Error fetching profile:', profileErr)
         setError('Error retrieving your profile.')
         setProfile(null)
       } else if (!data) {
@@ -47,8 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(data as Profile)
         setError(null)
       }
-    } catch (err) {
-      console.error('Unexpected error loading profile:', err)
+    } catch {
       setError('Unexpected error loading profile.')
       setProfile(null)
     }
@@ -85,15 +83,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     setLoading(true)
-    await supabase.auth.signOut()
+    try {
+      const {error}=await supabase.auth.signOut({scope:'local'})
+      if(error)throw error
+    } catch {
+      // Discard the in-memory client too if a sleeping tablet lost connectivity.
+      sessionStorage.removeItem('groomers-tablet')
+      location.replace('/admin/login')
+      return
+    }
     setUser(null)
     setSession(null)
     setProfile(null)
     setError(null)
     setLoading(false)
-  }
+  }, [])
 
   return (
     <AuthContext.Provider value={{ user, session, profile, loading, error, signOut }}>

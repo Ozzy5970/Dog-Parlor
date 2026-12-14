@@ -546,3 +546,43 @@ test('Owner working on the floor has a staff identity and split shifts, without 
  assert.equal(shifts.length,2)
  assert.equal(shifts.reduce((sum,x)=>sum+Date.parse(x.end)-Date.parse(x.start),0),7200000)
 })
+
+test('The public menu includes only display fields, no internal attributes or activity counter',()=>{
+ const state={...book(opened),rev:48,contact:{phone:'0210000000',email:'public@example.org',address:'Shop',internal:'Private'},
+ services:[{...base.services[0],included:['x'],supplier:'Private'},{...base.services[0],name:'Private',active:false}],
+ options:[{name:'Brush',id:'x',price:5000,internal:'Private'}]}
+ const safe=staffView(state,guest,now)
+ assert.equal(safe.rev,0)
+ assert.equal(safe.services.length,1)
+ assert.equal(safe.contact.email,'public@example.org')
+ assert.equal(safe.options[0].price,null)
+ assert.doesNotMatch(JSON.stringify(safe),/Private|Zach|Groomer|Practice Test/)
+})
+test('After cash-up only clock-out state remains, including for a till that closed short',()=>{
+ const close=run(book(opened),'Close',{amount:'295',reason:'Cash counted twice'},staff)
+ const view=staffView(close,staff,now)
+ assert.equal(view.rev,close.rev)
+ assert.ok(report(view,date).closed)
+ assert.equal(view.shifts.length,1)
+ assert.equal(view.visits.length,0)
+ assert.doesNotMatch(JSON.stringify(view),/Zach|Cash counted twice|29500/)
+ assert.equal(report(staffView(close,owner,now),date).closed.amount,29500)
+ assert.throws(()=>book(close),/closed/)
+ assert.ok(run(close,'Clock',out,staff,now+60000).shifts[0].end)
+})
+test('Ordinary appointments never store unnecessary transport addresses',()=>{
+ const one=book(base,true,{...f,address:'Private address',email:'pet@example.org'})
+ assert.equal(one.visits[0].address,'')
+ assert.equal(one.visits[0].email,'pet@example.org')
+ assert.throws(()=>book(base,true,{...f,email:'bad address'}),/email/)
+ assert.throws(()=>book(base,true,{...f,transport:'Both',address:' '}),/transport/)
+ assert.equal(book(base,true,{...f,transport:'Both',address:'1 Example Road'}).visits[0].address,'1 Example Road')
+})
+test('Staff see closure times without the owner’s notes and only current shopping items',()=>{
+ const state={...opened,blocks:[{from:'2026-12-14T10:00Z',to:'2026-12-14T11:00Z',reason:'Private note'}],
+ supplies:[{item:'Shampoo'},{item:'Removed',removed:'yesterday'},{item:'Old stock',bought:'2026-11-10T10:00Z'}]}
+ const view=staffView(state,staff,now)
+ assert.equal(view.blocks[0].from,state.blocks[0].from)
+ assert.equal(view.blocks[0].reason,undefined)
+ assert.deepEqual(view.supplies,[{item:'Shampoo'}])
+})

@@ -7,9 +7,13 @@ const manners=['Friendly','Nervous','Caution','Unsure']
 const coats=['Clear','Some knots','Matted','Unsure']
 const language=['Comfortable with grooming','Nervous or sensitive','Needs extra handling care','Not sure yet']
 const texture=['Tangle-free','Some tangles','Matted areas','Not sure yet']
-export function Manner({value}:{value?:string}){
- if(!value)return null
+export function Manner({value,compact=false}:{value?:string,compact?:boolean}){
+ if(!value&&!compact)return null
  const kind=value==='Friendly'||value==='Relaxed'?'friendly':value==='Caution'?'caution':value==='Nervous'?'nervous':'unknown'
+ if(compact){
+  const label=kind==='unknown'?'Temperament to confirm':value
+  return <span className={'dogMood '+kind} role="img" title={label} aria-label={label}><Pup aria-hidden="true" strokeWidth={2.5}/></span>
+ }
  return <span className={'manner '+kind}><Pup size={17}/>{value}</span>
 }
 export function Questions({dog,change,online=false}:{dog:Dog,online?:boolean,change?:(patch:Partial<Dog>)=>void}){

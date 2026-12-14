@@ -1,126 +1,60 @@
-import { useState, useEffect } from 'react'
-import { ShieldCheck, Mail, Loader2 } from 'lucide-react'
-import { supabase } from '../lib/supabase'
-import { DEFAULT_PRIVACY_POLICY } from '../lib/policyTemplates'
+import {ShieldCheck} from 'lucide-react'
+import {demo} from '../diary/runtime'
 
-export default function Privacy() {
-  const [loading, setLoading] = useState(true)
-  const [business, setBusiness] = useState<{
-    name: string
-    email: string | null
-    phone: string | null
-    address?: string | null
-  } | null>(null)
-  const [privacyContactText, setPrivacyContactText] = useState<string | null>(null)
-  const [privacyPolicyText, setPrivacyPolicyText] = useState<string | null>(null)
+// Public notice settings only. Never put credentials or private contact details here.
+const business = import.meta.env.VITE_PRIVACY_RESPONSIBLE_PARTY?.trim()
+const address = import.meta.env.VITE_PRIVACY_ADDRESS?.trim()
+const email = import.meta.env.VITE_PRIVACY_EMAIL?.trim()
+const phone = import.meta.env.VITE_PRIVACY_PHONE?.trim()
+const transfers = import.meta.env.VITE_PRIVACY_TRANSFERS?.trim()
+const retention = import.meta.env.VITE_PRIVACY_RETENTION?.trim()
+const draft = demo || !(business && address && (email || phone) && transfers && retention)
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true)
-        const { data: bizData } = await supabase
-          .from('businesses')
-          .select('id, name, email, phone, address_line_1, suburb, city, province, postal_code, country')
-          .limit(1)
-          .maybeSingle()
+// The private review is hosted as a single static file without server rewrites.
+export const privacyHref=demo?'/?privacy=1':'/privacy'
+export function PrivacyLink({label='Privacy notice'}:{label?:string}){
+ return <a className="privacyLink" href={privacyHref} target="_blank" rel="noopener noreferrer">
+  <ShieldCheck size={16} aria-hidden="true"/>{label}
+ </a>
+}
 
-        if (bizData) {
-          const addressParts = [
-            bizData.address_line_1,
-            bizData.suburb,
-            bizData.city,
-            bizData.province,
-            bizData.postal_code,
-            bizData.country,
-          ].filter(Boolean)
+export function PrivacyNotice(){
+ return <article className="privacyNotice">
+  <div className="privacyTag">Groomers Dog Parlour · 14 December 2026</div>
+  {draft&&<p className="proof"><strong>Draft for owner review.</strong> {demo?'Use fictional details only. This preview keeps sample visits, receipts and codes in this browser. Anyone with access to this browser profile may see them. It does not send requests to the parlour or contact customers. The notice below describes the proposed live service.':'The parlour is confirming the details marked below.'}</p>}
+  <h3>Who looks after your information?</h3>
+  <address>
+   <b>{business||'Groomers Dog Parlour (legal name to confirm)'}</b>
+   <span>{address||'Plumstead, Cape Town, South Africa · street address to confirm'}</span>
+   {email&&<a href={'mailto:'+email}>{email}</a>}
+   {phone&&<a href={'tel:'+phone.replace(/[^0-9+]/g,'')}>{phone}</a>}
+   {!email&&!phone&&<span>Ask for the owner at reception. Privacy contact details to be confirmed.</span>}
+  </address>
+  <h3>Booking a visit</h3>
+  <p>We ask for your name, mobile number, appointment preferences and your dog’s name, breed, size, grooming and handling needs. We need these details to arrange and safely provide the service. Without them we may need to speak to you before we can book. Email, extra instructions and a call about the cut are optional. We need a collection or delivery address only if you request transport.</p>
+  <p>We get details from you, someone booking for you, previous visits and staff observations. Please only give contact details you are authorised to share. Include allergies or medical information about the dog only. Do not enter personal health details, identity numbers or card numbers.</p>
+  <h3>How we use your records</h3>
+  <p>We use your information to respond to your request, agree a price, arrange transport, provide grooming and let you know when your dog is ready. Staff review online requests. We keep visit notes to help with future grooms and resolve questions. Service messages do not sign you up for advertising.</p>
+  <p>We record services, prices, payment amounts and methods, refunds and changes for receipts, dispute resolution and accounting. The diary does not take card details. We rely on arrangements with you, legitimate interests in safe care and record accuracy, and applicable legal duties such as tax record keeping under the Tax Administration Act.</p>
+  <h3>For staff</h3>
+  <p>We record staff names, identifiers, sign-ins, work times, corrections and reasons, approvals, expenses and receipt images. These support attendance, security and reconciliation. Where applicable, section 31 of the Basic Conditions of Employment Act requires time records. A personal staff code is required for clocking and approvals. Tell the owner if you cannot use it or a record is wrong. Never share your code.</p>
+  <p>Quick status taps identify the tablet and staff on duty. They do not establish who tapped the button. Management can review staff and financial records. Working staff can see customer and visit information needed to run the diary.</p>
+  <h3>Who receives information?</h3>
+  <p>We may share relevant details with drivers for transport, our bookkeeper, our hosting and database providers, and authorities where required by law. Website and security providers may process your IP address, browser information and access logs. The staff tablet uses browser storage for its session and to flag interrupted saves.</p>
+  <p>We use <a href="https://developers.cloudflare.com/turnstile/reference/turnstile-privacy-addendum/" target="_blank" rel="noreferrer">Cloudflare Turnstile</a> to check online requests for abuse. Opening a WhatsApp draft passes the number and draft text to WhatsApp. Ask us to phone instead if you prefer. <a href="https://www.whatsapp.com/legal/privacy-policy" target="_blank" rel="noreferrer">WhatsApp privacy policy</a></p>
+  <h3>Storage and retention</h3>
+  <p>{transfers||'The planned Supabase database is in Ireland. Cloudflare, hosting providers and WhatsApp may also process data outside South Africa. The destinations, protection provided and legal arrangements for these transfers still need confirmation.'}</p>
+  <p>{retention||'We intend to retain booking and grooming records only while needed for service and disputes. Financial and employment records may need to be kept longer by law. The owner must confirm review periods and how old records, exports and backups will be deleted or de-identified.'}</p>
+  <h3>Your choices and rights</h3>
+  <p>Contact the owner using the details above to ask what we hold, request a copy, correct a mistake, request deletion where allowed or object to processing on legally recognised grounds. You may withdraw consent where we rely on it. We may need to verify your identity. Some records must be retained by law.</p>
+  <p>You can also complain to the <a href="https://inforegulator.org.za/contact-us/" target="_blank" rel="noreferrer">Information Regulator of South Africa</a> at <a href="mailto:POPIAComplaints@inforegulator.org.za">POPIAComplaints@inforegulator.org.za</a> or call <a href="tel:+27100235200">010 023 5200</a>.</p>
+ </article>
+}
 
-          setBusiness({
-            name: bizData.name,
-            email: bizData.email,
-            phone: bizData.phone,
-            address: addressParts.join(', ') || null,
-          })
-
-          const { data: settingsData } = await supabase
-            .from('business_settings')
-            .select('privacy_contact_text, privacy_policy_text')
-            .eq('business_id', bizData.id)
-            .maybeSingle()
-
-          if (settingsData) {
-            setPrivacyContactText(settingsData.privacy_contact_text)
-            setPrivacyPolicyText(settingsData.privacy_policy_text || null)
-          }
-        }
-      } catch (err) {
-        console.error('Error loading privacy details:', err)
-      } finally {
-        setLoading(false)
-      }
-    }
-    loadData()
-  }, [])
-
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 font-sans">
-        <Loader2 className="animate-spin h-8 w-8 text-indigo-600 mb-2" />
-        <p className="text-slate-500 font-semibold text-xs animate-pulse">Loading Privacy Policy...</p>
-      </div>
-    )
-  }
-
-  const hasContact = business && (business.email || business.phone || business.address)
-
-  return (
-    <div className="space-y-6 max-w-2xl mx-auto py-4 font-sans text-slate-800 animate-fadeIn">
-      <div className="flex items-center space-x-3 mb-6">
-        <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
-          <ShieldCheck className="w-6 h-6" />
-        </div>
-        <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Privacy Policy
-        </h1>
-      </div>
-
-      <div className="prose prose-slate max-w-none text-sm leading-relaxed space-y-6 font-medium text-slate-600">
-        <div className="whitespace-pre-wrap">{privacyPolicyText || DEFAULT_PRIVACY_POLICY}</div>
-
-        <section className="space-y-2 bg-slate-50 border border-slate-200 p-5 rounded-xl text-slate-700">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5 mb-1.5">
-            <Mail className="w-4 h-4 text-indigo-650" />
-            Contact & Enquiries
-          </h2>
-          <p>
-            If you have questions about your privacy, would like to inspect your records, or request data corrections, please contact our business office:
-          </p>
-          
-          {hasContact ? (
-            <div className="mt-3 text-xs space-y-1 text-slate-700 font-bold">
-              <p className="text-indigo-950 font-black text-sm">{business.name}</p>
-              {business.email && (
-                <p>Email: <span className="font-semibold text-slate-600">{business.email}</span></p>
-              )}
-              {business.phone && (
-                <p>Phone: <span className="font-semibold text-slate-600">{business.phone}</span></p>
-              )}
-              {business.address && (
-                <p>Address: <span className="font-semibold text-slate-600">{business.address}</span></p>
-              )}
-            </div>
-          ) : (
-            <p className="mt-2 font-bold text-slate-850 italic text-xs">
-              Please contact the parlour directly using the contact details provided by the business.
-            </p>
-          )}
-
-          {privacyContactText && (
-            <div className="mt-3.5 pt-3 border-t border-slate-200 text-xs font-semibold text-slate-500 leading-normal whitespace-pre-wrap">
-              {privacyContactText}
-            </div>
-          )}
-        </section>
-      </div>
-    </div>
-  )
+export default function Privacy(){
+ return <div className="gp"><main className="privacyPage">
+  <a className="btn" href="/">{demo?'Back to diary':'Back to Groomers'}</a>
+  <h1>Privacy notice</h1>
+  <div className="paper"><PrivacyNotice/></div>
+ </main></div>
 }

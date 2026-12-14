@@ -162,6 +162,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
  const onDuty=s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(today)&&!s.retired?.includes(x.staff)).map(x=>({id:x.staff,name:x.name}))
  if(quick)demand(!web&&onDuty.length&&till.opening&&!till.closed,'Clock in and open the till first.')
  if(s.requiresOpening&&!web&&!quick){
+  if(a.role==='staff'&&till.closed)demand(op==='Clock','The till is closed. Ask the owner to reopen it.')
   if(a.role==='staff'&&!['Clock','Float','Review month','Reopen month'].includes(op))demand(shift&&stamp(shift.start).startsWith(today),'Use the code of a clocked-in employee.')
   if(a.role==='staff'&&!['Clock','Float','Review month','Reopen month'].includes(op))demand(till.opening,'Count the opening float first.')
   if(op==='Float')demand(shift&&stamp(shift.start).startsWith(today),'Clock in before opening the till.')
@@ -207,6 +208,8 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   demand(Array.isArray(dogs)&&dogs.length>0&&dogs.length<=5,'Choose one to five dogs.')
   demand(f.client?.trim()&&f.client.length<=100&&/^\+?[0-9 ()-]{9,22}$/.test(f.phone)&&/^\d{10,15}$/.test(tel(f.phone)),'Enter a name and valid phone number.')
   demand(['None','Collect','Deliver','Both'].includes(f.transport)&& (f.transport==='None'||f.address?.trim()),'Enter the transport address and preferred time.')
+  demand(!f.email||f.email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()),'Check the email address.')
+  demand(f.transport==='None'||f.address.length<=320,'Please shorten the transport details.')
   const services=dogs.map(d=>findService(d.service))
   demand(dogs.every(d=>typeof (d.extras??'')==='string'&&(!web||!d.extras)),'Check the selected extras.')
   const prices=dogs.map((d,i)=>quote(s,services[i],d))
@@ -226,7 +229,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    demand(!previous||!s.visits.some(x=>x.pet===d.pet&&(active(x)||x.status==='Booked')&&x.date===f.date&&x.time===f.time),'This dog is already booked.')
    demand(!s.visits.some(x=>tel(x.phone)===tel(f.phone)&&x.name.toLowerCase()===d.name.trim().toLowerCase()&&x.date===f.date&&x.time===f.time&&['Request','Booked','Here','Ready'].includes(x.status)),'Check for a duplicate request.')
    s.visits.push({id:uid(),group:c.key,pet:previous?.pet||uid(),name:d.name.trim(),breed:d.breed||'',plan:d.plan,size:d.size,cut:d.cut||'',note:d.note||'',care:d.care,coatReport:d.coatReport,behaviour:d.behaviour,callback:d.callback,service:sv.id,title:sv.name,mins:sv.mins,price:prices[i].price,breakdown:prices[i].lines,extras:d.extras,
-    client:f.client.trim(),phone:f.phone,email:f.email||'',address:f.transport==='None'?'':f.address,transport:f.transport,date:f.date,time:f.time,status:web?'Request':'Booked',created:iso})
+    client:f.client.trim(),phone:f.phone,email:f.email?.trim()||'',address:f.transport==='None'?'':f.address,transport:f.transport,date:f.date,time:f.time,status:web?'Request':'Booked',created:iso})
   }
  }else if(op==='Remove employee'){
   requireOwner()
@@ -481,7 +484,8 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    if(f.care!==v.care||(f.plan!==undefined&&f.plan!==v.plan)||v.cut!==f.cut||v.note!==f.note||(f.behaviour??v.behaviour)!==v.behaviour||(f.coatReport??v.coatReport)!==v.coatReport){v.checked=false;if(v.status==='Ready'){v.status='Here';delete v.quick;delete v.workItems;delete v.products;delete v.groomer;v.done=undefined;v.readyAt=undefined;v.temper=undefined;v.coat=undefined}}
    demand(!f.behaviour||['Friendly','Nervous','Caution','Unsure'].includes(f.behaviour),'Check the handling details.')
    demand(f.care?.trim()&&f.client?.trim()&&/^\d{10,15}$/.test(tel(f.phone)),'Check the contact and care details.')
-   Object.assign(v,{plan:f.plan??v.plan,behaviour:f.behaviour??v.behaviour,coatReport:f.coatReport??v.coatReport,callback:f.callback??v.callback,cut:f.cut,care:f.care,note:f.note,client:f.client,phone:f.phone,address:f.address||'',driver:f.driver||''})
+   demand(v.transport==='None'||f.address?.trim()&&f.address.length<=320,'Confirm the transport address.')
+   Object.assign(v,{plan:f.plan??v.plan,behaviour:f.behaviour??v.behaviour,coatReport:f.coatReport??v.coatReport,callback:f.callback??v.callback,cut:f.cut,care:f.care,note:f.note,client:f.client,phone:f.phone,address:v.transport==='None'?'':f.address||'',driver:v.transport==='None'?'':f.driver||''})
   }else if(op==='Link'){
    const prior=s.visits.find(x=>x.id===f.previous&&x.status==='Collected')
    demand(prior&&['Here','Booked','Request'].includes(v.status),'Choose a previous groom.')
@@ -536,8 +540,12 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
  return s
 }
 export function publicView(s:Diary){
- const {contact,rev,notice,interval,advance,wa,hours,paused}=s
- return {options:options(s).filter(x=>s.services.some(y=>y.active&&['','Summer cut','Trim & tidy'].some(c=>preset(s,y,c).includes(x.id)))).map(x=>({...x,price:null})),pauseUntil:s.pauseUntil,contact,rev,notice,interval,advance,wa,hours,paused,services:s.services.filter(x=>x.active),limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
+ const {notice,interval,advance,wa,hours,paused,pauseUntil}=s
+ // Public responses are allow-listed. Private metadata added later stays private.
+ const contact=s.contact?{address:s.contact.address,email:s.contact.email,phone:s.contact.phone}:undefined
+ const services=s.services.filter(x=>x.active).map(({id,name,price,mins,size,active,included})=>({id,name,price,mins,size,active,included}))
+ const visible=options(s).filter(x=>services.some(y=>['','Summer cut','Trim & tidy'].some(c=>preset(s,y,c).includes(x.id))))
+ return {options:visible.map(({name,id})=>({id,name,price:null})),pauseUntil,contact,rev:0,notice,interval,advance,wa,hours,paused,services,limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
 }
 export function staffView(s:Diary,a:Actor,now=Date.now()):Diary{
  if(a.role==='owner')return s
@@ -545,11 +553,14 @@ export function staffView(s:Diary,a:Actor,now=Date.now()):Diary{
  // On the shared screen, only send the shift and drawer status until the day opens.
  if(s.requiresOpening){
   const drawer=report(s,day(now))
-  if(!drawer.opening||!s.shifts.some(x=>!x.end&&stamp(x.start).startsWith(day(now)))){
-   return {...publicView(s),requiresOpening:true,shifts:s.shifts.filter(x=>!x.end||stamp(x.start).startsWith(day(now))).map(x=>({...x,reason:undefined})),entries:drawer.items.filter(e=>['Float','Close','Reopen'].includes(e.kind)).map(e=>({...e,reason:''}))}
+  if(!drawer.opening||drawer.closed||!s.shifts.some(x=>!x.end&&stamp(x.start).startsWith(day(now)))){
+   return {...publicView(s),rev:s.rev,requiresOpening:true,shifts:s.shifts.filter(x=>!x.end||stamp(x.start).startsWith(day(now))).map(x=>({...x,reason:undefined})),entries:drawer.items.filter(e=>['Float','Close','Reopen'].includes(e.kind)).map(e=>({...e,amount:0,reason:'',by:'',staff:undefined}))}
   }
  }
- return {...s,retired:undefined,planned:undefined,signed:undefined,onDuty:s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(day(now))).length,events:[],shifts:s.shifts.filter(x=>!x.end||stamp(x.start).startsWith(day(now))).map(x=>({...x,reason:undefined})),
+ return {...s,retired:undefined,planned:undefined,signed:undefined,
+ blocks:s.blocks.map(({from,to})=>({from,to})),
+ supplies:s.supplies?.filter(x=>!x.removed&&(!x.bought||stamp(x.bought).startsWith(day(now).slice(0,7)))),
+ onDuty:s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(day(now))).length,events:[],shifts:s.shifts.filter(x=>!x.end||stamp(x.start).startsWith(day(now))).map(x=>({...x,reason:undefined})),
  entries:s.entries.filter(x=>x.visit||stamp(x.at).startsWith(day(now)))}
 }
 export function changes(old:Diary,next:Diary){

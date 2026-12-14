@@ -1,6 +1,6 @@
 // Exercise the actual Edge handler with synthetic Auth, Siteverify and storage.
 // These tests deliberately do not use a Supabase project or production secrets.
-import {test} from 'node:test'
+import {test,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {stripTypeScriptTypes} from 'node:module'
@@ -19,6 +19,7 @@ const keys=new Set()
 const env={DIARY_BUSINESS_ID:'shop',TURNSTILE_SECRET_KEY:'test-only'}
 globalThis.Deno={serve:fn=>{handler=fn},env:{get:k=>env[k]}}
 const original=globalThis.fetch
+after(()=>{globalThis.fetch=original})
 globalThis.fetch=async(_,init)=>Response.json({success:init.body.get('response')==='valid',hostname:new URL(origin).hostname})
 globalThis.fakeDatabase={
  auth:{getUser:async key=>({data:{user:['staff','owner'].includes(key)?{id:key}:null}})},
@@ -70,7 +71,6 @@ test('Edge checks current role and version before committing',async()=>{
  const reception=await send({},'staff')
  assert.deepEqual(reception.state.events,[])
  assert.equal(reception.state.visits[0].care,'Private note')
- globalThis.fetch=original
 })
 test('Staff session cannot read owner reports, load codes, fetch receipts or clock without verification',async()=>{
  for(const body of [{mode:'owner'},{employee:{list:true}},{receipt:'dummy'},{command:{action:'Clock',key:uid()}}]){
@@ -139,4 +139,38 @@ test('Management login cannot replace the owner’s personal staff code on the f
   const result=await send({mode:'owner',command:{action,key:uid()},rev:dbState.rev},'owner')
   assert.match(result.message,/staff diary/)
  }
+})
+test('Site only accepts its configured business and recognises the expected request channels',async()=>{
+ const before=env.DIARY_BUSINESS_ID
+ try{
+  env.DIARY_BUSINESS_ID='different shop'
+  for(const role of ['owner','staff'])assert.equal((await send({mode:role},role)).message,'No access.')
+ }finally{env.DIARY_BUSINESS_ID=before}
+ assert.ok((await send({mode:'other'},'staff')).message)
+})
+test('Malformed public requests fail before writing anything',async()=>{
+ const initial=dbState.rev
+ const request=req()
+ for(const payload of [{pin:'1234'},{employee:{list:true}},{receipt:'photo'},{token:'a'.repeat(2049)},
+  {command:{...request,key:'not a booking id'}},{command:{...request,fields:{...request.fields,internal:'private'}}}]){
+  const result=await send({mode:'web',token:'valid',command:request,...payload})
+  assert.ok(result.message)
+  assert.equal(result.state,undefined)
+ }
+ assert.equal(dbState.rev,initial)
+})
+test('Transport and multi-dog requests reach staff without returning private information to customers',async()=>{
+ const before=dbState
+ try{
+  dbState={...s,limit:3}
+  const command=req()
+  Object.assign(command.fields,{estimate:'70000',email:'example@example.org',transport:'Both',address:'1 Demo Street'})
+  command.dogs[0].behaviour='Nervous'
+  command.dogs.push({...command.dogs[0],name:'Lime',behaviour:'Caution'})
+  const result=await send({mode:'web',token:'valid',command})
+  assert.ok(result.state)
+  assert.doesNotMatch(JSON.stringify(result),/Demo Street|example.org|Lime|Private note/)
+  assert.deepEqual(dbState.visits.map(v=>v.behaviour),['Nervous','Caution'])
+  assert.equal(dbState.visits[1].address,'1 Demo Street')
+ }finally{dbState=before}
 })

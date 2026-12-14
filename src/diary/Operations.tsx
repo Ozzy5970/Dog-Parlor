@@ -3,7 +3,7 @@ import {Camera,Trash2,Download,Check,Plus,Pencil,Undo2,Wallet,Users,ChevronRight
 import {receipts,refOf,closures,day,money,report,stamp,options,preset,staffRef,responsible} from '../../supabase/functions/_shared/diary'
 import type {Diary,Entry,Fields} from '../../supabase/functions/_shared/diary'
 import {fields,nice} from './format'
-import {demo,practiceStaff,savePracticeStaff} from './sample'
+import {demo,practiceStaff,savePracticeStaff} from './runtime'
 import {supabase} from '../lib/supabase'
 
 export type Run=(action:string,f?:Fields,item?:string)=>Promise<boolean>
@@ -14,8 +14,8 @@ export function Pin({focus=false}:{focus?:boolean}){
 function Rands({label}:{label:string}){
  return <label>{label}<input type="text" inputMode="decimal" name="amount" pattern="[0-9]+([.,][0-9]{1,2})?" required placeholder="R 0.00"/></label>
 }
-export function ShiftPanel({run,s}:{run:Run,s:Diary}){
- const [direction,set]=useState(''),[why,reasonChoice]=useState('End of shift')
+export function ShiftPanel({run,s,closing=false}:{run:Run,s:Diary,closing?:boolean}){
+ const [direction,set]=useState(closing?'out':''),[why,reasonChoice]=useState('End of shift')
  const latest=new Map(s.shifts.filter(x=>stamp(x.start).startsWith(day())||!x.end).sort((a,b)=>a.start.localeCompare(b.start)).map(x=>[x.staff,x]))
  const out=direction==='out'
  const [reason,setReason]=useState('')
@@ -35,7 +35,7 @@ export function ShiftPanel({run,s}:{run:Run,s:Diary}){
   e.preventDefault()
   const data=fields(e.currentTarget)
   e.currentTarget.reset()
-  if(await run('Clock',{...data,direction,reason:out?reason:''})){set('');reasonChoice('End of shift');setReason('')}
+  if(await run('Clock',{...data,direction,reason:out?reason:''})){set(closing?'out':'');reasonChoice('End of shift');setReason('')}
  }}><Pin focus/><button className="handover">Enter</button></form>
 }
 export function Pause({run,paused}:{run:Run,paused:boolean}){

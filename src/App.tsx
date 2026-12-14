@@ -6,7 +6,7 @@ import Privacy from './pages/Privacy'
 import Terms from './pages/Terms'
 import BookingPolicy from './pages/BookingPolicy'
 import Parlour from './diary/Parlour'
-import {demo} from './diary/sample'
+import {demo} from './diary/runtime'
 
 function Staff(){
  const {profile,signOut}=useAuth()
@@ -15,7 +15,10 @@ function Staff(){
  return <Parlour key={profile.id} business={profile.business_id} account={{id:profile.id,name:profile.full_name||profile.email||'Staff',role:profile.role}} logout={signOut}/>
 }
 export default function App(){
- if(demo)return <Parlour/>
+ if(demo){
+  const notice=location.pathname==='/privacy'||new URLSearchParams(location.search).get('privacy')==='1'
+  return notice?<Privacy/>:<Parlour/>
+ }
  return <AuthProvider><BrowserRouter><Routes>
   <Route path="/admin/login" element={<Login/>}/>
   <Route path="/admin/*" element={<ProtectedAdminRoute><Staff/></ProtectedAdminRoute>}/>

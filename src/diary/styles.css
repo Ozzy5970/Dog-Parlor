@@ -403,3 +403,32 @@ body:has(.gp dialog[open]){overflow:hidden}
 .gp .toast button{color:white;border:none;background:#ffffff24;min-height:44px}
 .gp .panel[aria-label="Staff code"]{max-width:350px}
 .gp .pinError{color:#9c3126;font-size:15px;font-weight:600;line-height:1.4;padding:7px 40px 7px 0}
+
+/* The diary shows the cue. The visit retains its full handling instructions. */
+.gp .dogMood{display:inline-flex;align-items:center;justify-content:center;background:transparent;flex:none;vertical-align:middle}
+.gp .dogMood svg{width:23px;height:23px;fill:var(--tint)}
+.gp .dogMood.friendly{color:#197147;--tint:#cdecd8}
+.gp .dogMood.nervous{color:#916000;--tint:#ffdc56}
+.gp .dogMood.caution{color:#b52033;--tint:#ffd1d5}
+.gp .dogMood.unknown{color:#626975;--tint:#f2f3f4}
+.gp .journalPage .service{column-gap:8px}
+.gp .journalPage .status,.gp button.arrival,.gp button.markReady,.gp button.handover{font-weight:750}
+.gp .journalPage .status.booked{color:#595e63;background:#f3f3f1}
+.gp .journalPage .status.here{color:#903e09;background:#ffebd6}
+.gp button.arrival{background:#b44b0c;border-color:#b44b0c;color:white}
+.gp button.arrival:hover{background:#913604;border-color:#913604}
+.gp button:focus-visible,.gp a:focus-visible,.gp summary:focus-visible{outline:3px solid #355d88;outline-offset:3px}
+.gp .collectionNote{font-size:15px;line-height:1.55;color:#525e59}
+.gp .collectionNote p{margin:0}
+.gp .privacyLink,.gp .privacyNotice a,.gp .publicShop footer a{color:#226049;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.gp .privacyLink{display:inline-flex;align-items:center;gap:7px;font-weight:650;font-size:14px;min-height:40px;width:fit-content}
+.gp .privacyPage{width:min(750px,94%);margin:auto;padding:26px 0 60px}
+.gp .privacyPage h1{font-size:clamp(30px,5vw,42px);margin:22px 0 10px;font-family:Georgia,serif;font-weight:700}
+.gp .privacyPage>.paper{padding:clamp(17px,4vw,36px)}
+.gp .privacyNotice{line-height:1.58;font-size:16px;overflow-wrap:anywhere}
+.gp .privacyNotice h3{font-size:19px;font-weight:730;line-height:1.35;margin:24px 0 6px}
+.gp .privacyNotice p{margin:6px 0 10px;color:#404949}
+.gp .privacyNotice .proof{border-left:3px solid #a96818;padding:10px 14px;font-size:14px;background:#fff6e6;color:#694015}
+.gp .privacyNotice address{font-style:normal;display:grid;gap:3px}
+.gp .privacyNotice .privacyTag{font-size:14px;color:#57655d;font-weight:650}
+.gp .publicShop footer{margin:26px auto;text-align:center}

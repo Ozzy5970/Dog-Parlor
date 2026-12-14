@@ -1,10 +1,11 @@
+import {PrivacyLink} from '../pages/Privacy'
 import {useState,useEffect} from 'react'
 import {Plus,Trash2,CalendarDays} from 'lucide-react'
 import {day,plus,slots,money,uid,options,preset,holds,at} from '../../supabase/functions/_shared/diary'
 import type {Diary,Dog,Visit,Command} from '../../supabase/functions/_shared/diary'
 import Turnstile from '../components/Turnstile'
 import {Questions,Plan} from './Grooming'
-import {demo} from './sample'
+import {demo} from './runtime'
 import {supabase} from '../lib/supabase'
 export type Save=(c:Command,token?:string)=>Promise<boolean>
 import {fields,nice} from './format'
@@ -93,17 +94,23 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  const estimate=dogs.reduce((n,d)=>n+(s.services.find(x=>x.id===d.service)?.price||0),0)
  const update=(i:number,obj:Partial<Dog>)=>set(dogs.map((x,j)=>i===j?{...x,...obj}:x))
  if(changed)return <p role="alert">The price list has changed. Reopen the booking to review the new prices.</p>
- return <form className="stack" onSubmit={async e=>{
+ return <form autoComplete={web?'on':'off'} className="stack" onSubmit={async e=>{
  e.preventDefault()
- const submitted=fields(e.currentTarget)
+ // Only appointment fields leave the form. Each dog's answers travel in dogs.
+ const form=fields(e.currentTarget)
+ const keys=['client','phone','email','transport','date','time']
+ if(transport!=='None')keys.push('address')
+ if(!web&&form.override==='yes')keys.push('override','overrideReason')
+ const submitted=Object.fromEntries(keys.map(key=>[key,form[key]??'']))
  submitted.estimate=String(estimate)
  const ok=await save({action:web?'Request':'Book',key,fields:submitted,dogs},token)
  if(!ok){retry(x=>x+1);verify('')}
  }}>
  {demo&&<p className="hint">Practice only · use fictional details.</p>}
+ {web?<div className="collectionNote"><p>We use your details to arrange the visit, contact you by phone or WhatsApp and keep your dog’s grooming record. Only include health information about your dog.</p><PrivacyLink/></div>:<PrivacyLink label="Customer privacy notice"/>}
  <div className="two"><label>Full name<input name="client" defaultValue={previous?.client} required maxLength={100}/></label>
  <label>Mobile number<input name="phone" type="tel" defaultValue={previous?.phone} required maxLength={22}/></label></div>
- <label>Email (optional)<input name="email" type="email" defaultValue={previous?.email}/></label>
+ <label>Email (optional)<input name="email" type="email" maxLength={254} defaultValue={previous?.email}/></label>
  {dogs.map((dog,i)=><div className="block stack" key={i}>
  {dogs.length>1&&<div className="between"><h3>Dog {i+1}</h3><button type="button" onClick={()=>set(dogs.filter((_,j)=>j!==i))}><Trash2 size={16}/> Remove</button></div>}
  <div className="two"><label>Dog’s name<input required maxLength={60} value={dog.name} onChange={e=>update(i,{name:e.target.value})}/></label>
@@ -118,11 +125,11 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  <Questions dog={dog} online={web} change={obj=>update(i,obj)}/>
  <label>Instructions for the groomer {dog.cut==='Custom cut'?'':'(optional)'}<textarea required={dog.cut==='Custom cut'} value={dog.note} placeholder="Please leave the tail and paws fluffy…" onChange={e=>update(i,{note:e.target.value})}/></label>
  <label>Medical conditions, allergies or handling concerns<select required value={dog.care==='None reported'||dog.care==='Unknown'?dog.care:dog.care?'Yes':''} onChange={e=>update(i,{care:e.target.value==='Yes'?' ':e.target.value})}><option value="">Please choose</option><option>None reported</option><option>Yes</option><option value="Unknown">Discuss at drop-off</option></select></label>
- {dog.care&&!['None reported','Unknown'].includes(dog.care)&&<label>Care details<textarea required value={dog.care} onChange={e=>update(i,{care:e.target.value||' '})}/></label>}
+ {dog.care&&!['None reported','Unknown'].includes(dog.care)&&<label>Care details<textarea required maxLength={650} value={dog.care} onChange={e=>update(i,{care:e.target.value||' '})}/></label>}
  </div>)}
  {dogs.length<5&&<button type="button" onClick={()=>set([...dogs,blank])}><Plus/>Add another dog</button>}
  <label>Transport<select value={transport} name="transport" onChange={e=>setTransport(e.target.value)}><option value="None">{web?'I’ll drop off and collect':'Drop and collect'}</option><option value="Collect">Collect from home</option><option value="Deliver">Deliver home</option><option value="Both">Collect and deliver</option></select></label>
- {transport!=='None'&&<label>Address and preferred time · subject to confirmation<textarea required name="address" defaultValue={previous?.address}/></label>}
+ {transport!=='None'&&<label>Address and preferred time · subject to confirmation<textarea required maxLength={320} name="address" defaultValue={previous?.address}/></label>}
  <Times s={s} web={web} date={when} setDate={setDate} ids={dogs.map(x=>x.service)}/>
  <div className="between"><b>Service estimate</b><b>{money(estimate)}</b></div>
  {web&&<p className="hint">Allow at least {s.notice} minutes’ notice. We’ll confirm the time, any transport fees and extras with you. A request is not a confirmed booking.</p>}

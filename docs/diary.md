@@ -53,3 +53,24 @@ The snapshot moves full visit history through the server on reads. Measure size 
 * For cash taken before shopping, select Taking cash to shop now. The drawer falls immediately. Spending is pending until Expenses → Settle advance. Enter the amount spent, attach the receipt and physically return any change before entering the staff code. Outstanding advances block cash-up. An expense can be edited on the same day before cash-up. The original withdrawal is retained. The changes section covers edits made from this release onwards.
 * Management → Staff codes → Remove employee disables the operator after confirmation. Resolve open shifts first. Historical records and the permanent ID remain, and the previous PIN stays reserved. Staff from earlier open shifts still appear clocked in. Only current-day shifts can authorise work. Management corrects earlier shifts with a reason. No automatic clock-out takes place.
 * The monthly PDF includes a clickable contents page and dated transaction detail. Reconcile it with original slips, bank and terminal statements, unrecorded obligations and stock counts. The PDF is a cash-flow record. It cannot certify accounting or tax compliance. Keep the underlying documents.
+
+## Owner walkthrough and launch checks, 14 December 2026
+
+The private review uses fictional browser data. Do not put real client details, employee codes or receipts into it. Share the screen in person. Private access to the site and its simulated management password serve different purposes.
+
+1. Open Luna's visit. The yellow dog means nervous, green means friendly and red means caution. Grey means the temperament still needs confirmation. Staff can read the label, notes and handling instructions before check-in. Use orange for check-in, blue for Ready and green for payment or handover.
+2. Check the service packages, inclusions, duration, taxes, transport and prices with the owner. Try a deposit, an amended price and a paid pickup. Review the price reason and staff ID in management. Confirm actual cash and each payment method against independent records.
+3. Open More → More tools → Privacy notice. In the customer preview, follow Privacy notice above the form. Explain it to phone and walk-in customers before recording their details. Give the staff notice before setting up codes and attendance.
+4. Confirm the legal operator, street address, privacy contact and handling of calls, messages, driver details and receipt photos. Verify the information officer arrangements. Confirm which providers and locations process information, the lawful basis and protections for each transfer, and which records must be kept. Agree a review and deletion process covering audit history, exported files, backups and paper copies. There is no automatic retention schedule in this release.
+5. In the production build, set VITE_PRIVACY_RESPONSIBLE_PARTY, VITE_PRIVACY_ADDRESS, VITE_PRIVACY_EMAIL or VITE_PRIVACY_PHONE, VITE_PRIVACY_TRANSFERS and VITE_PRIVACY_RETENTION. These values are public. Use complete reviewed paragraphs for the last two. Review the notice date and terms before launch. No test passwords, keys or personal details belong in these values.
+6. The existing Supabase project was in Ireland at review. Confirm the SARS record location requirements and any required authorisation before using offshore electronic tax records. A downloaded management report alone does not establish compliance.
+7. The live backend still uses the earlier booking system. On an isolated staging copy, review the grants on privileged functions, set appropriate function search paths, review extension placement and leaked-password protection, and test the new migrations and Edge handler together. Recheck RLS, vendor agreements, private receipt access, concurrent users, restore procedures and the real tablet's inactivity and device locks. Check old public routes before switching traffic. The Vercel policy is for the production build and requires the configured project origin.
+8. Document who handles access, correction, objection and deletion requests. Verify identity proportionately, log decisions, and preserve records needed by law. Agree who contains and investigates suspected disclosures and makes required notifications to the Information Regulator and affected people. Keep exports and the physical tablet under access control.
+
+### References
+
+- [Protection of Personal Information Act, especially sections 11, 14, 18–24 and 72](https://www.gov.za/documents/protection-personal-information-act)
+- [Information Regulator contact and complaint channels](https://inforegulator.org.za/contact-us/)
+- [SARS record keeping](https://www.sars.gov.za/client-segments/record-keeping/)
+- [Cloudflare Turnstile privacy addendum](https://developers.cloudflare.com/turnstile/reference/turnstile-privacy-addendum/)
+- [Supabase Data API controls](https://supabase.com/docs/guides/api/securing-your-api)

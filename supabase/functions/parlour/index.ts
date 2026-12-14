@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.106.1'
-import {apply,instant,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
+import {apply,instant,report,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
 import type {Actor,Diary} from '../_shared/diary.ts'
 
 const origins=['https://groomersdogparlour.co.za','https://www.groomersdogparlour.co.za',Deno.env.get('DIARY_STAGING_ORIGIN')].filter(Boolean)
@@ -7,6 +7,7 @@ Deno.serve(async req=>{
  const origin=req.headers.get('origin')||''
  const headers={'Access-Control-Allow-Origin':origins.includes(origin)?origin:origins[0]!,
  'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type',
+ 'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
  'Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'}
  const respond=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers})
  const fail=(message:string)=>respond({message})
@@ -17,6 +18,17 @@ Deno.serve(async req=>{
   const text=await req.text()
   if(text.length>700000)return fail('Please shorten your notes.')
   const {mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass}=JSON.parse(text)
+  const publicRequest=mode==='web'
+  if(mode!==undefined&&!['web','staff','owner'].includes(mode))return fail('Invalid request.')
+  if(command&&(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.key)||typeof command.key!=='string'||typeof command.action!=='string'))return fail('Invalid request.')
+  if(publicRequest){
+   if(employee||receipt||pin||beginBooking||bookingPass||photo||text.length>32000)return fail('Invalid request.')
+   if(command){
+    const allowed=['client','phone','email','date','time','estimate','transport','address']
+    if(command.action!=='Request'||!command.fields||Object.keys(command.fields).some(x=>!allowed.includes(x)))return fail('Invalid request.')
+    if(typeof token!=='string'||!token||token.length>2048)return fail('Verify your request.')
+   }
+  }
   const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
   const web=mode==='web'
   let actor:Actor={id:'',name:'Online',role:'public'}
@@ -25,7 +37,7 @@ Deno.serve(async req=>{
    const {data:{user}}=await db.auth.getUser((req.headers.get('authorization')||'').replace(/^Bearer /i,''))
    if(!user)return fail('Please sign in again.')
    const {data}=await db.from('profiles').select('role,business_id,full_name,email').eq('id',user.id).single()
-   if(!data||!['owner','staff'].includes(data.role))return fail('No access.')
+   if(!data||!business||data.business_id!==business||!['owner','staff'].includes(data.role))return fail('No access.')
    actor={id:user.id,name:data.full_name||data.email,role:data.role}
    business=data.business_id
   }
@@ -34,6 +46,7 @@ Deno.serve(async req=>{
   if(actor.role==='owner'&&mode==='staff')return fail('Use the shared staff account on this tablet.')
   if(actor.role==='owner'&&(beginBooking||instant(command?.action)||['Book','Clock','Checkout','Payment','Pay family'].includes(command?.action)))return fail('Use the staff diary for this action.')
   const authActor=actor
+  if(actor.role==='staff'&&beginBooking&&command)return fail('Start the booking separately.')
   if(!web&&employee&&actor.role!=='owner')return fail('Owner login required.')
   // A booking starts with a code. Return a short-lived, signed authorisation
   // bound to this tablet, shift and command key without retaining the code.
@@ -60,9 +73,8 @@ Deno.serve(async req=>{
    actor={...data,role:'staff'}
   }
   if(web&&command){
-   if(command.action!=='Request'||!token)return fail('Verify your request.')
    const secret=Deno.env.get('TURNSTILE_SECRET_KEY')
-   if(!secret||secret.startsWith('1x000000'))return fail('Please contact the parlour.')
+   if(!secret||/^[123]x000000/.test(secret))return fail('Please contact the parlour.')
    const check=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:new URLSearchParams({secret,response:token})})
    const result=await check.json()
    if(!result.success||new URL(origin).hostname!==result.hostname)return fail('Verification expired. Try again.')
@@ -73,6 +85,10 @@ Deno.serve(async req=>{
   const s:Diary=data.state
   if(actor.role==='staff'&&s.retired?.includes(actor.id))return fail('This staff code is inactive.')
   if(authActor.role==='staff'&&(beginBooking||command?.action==='Book')){
+   if(s.requiresOpening){
+    const till=report(s,day())
+    if(!till.opening||till.closed)return fail('Open the till before adding a booking.')
+   }
    const shift=s.shifts.find(x=>!x.end&&stamp(x.start).startsWith(day())&&(beginBooking?x.staff===actor.id:x.id===bookingPass?.shift))
    if(!shift||s.retired?.includes(shift.staff))return fail('Use the code of a clocked-in employee.')
    const expiry=beginBooking?Date.now()+900000:bookingPass?.expiry
@@ -88,7 +104,7 @@ Deno.serve(async req=>{
    return data?respond({link:data.signedUrl}):fail('Receipt unavailable.')
   }
   if(web&&date&&!command){
-   if(!Array.isArray(services)||services.length>5||date<day()||date>plus(day(),s.advance))return fail('Check your date and services.')
+   if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Array.isArray(services)||!services.length||services.length>5||date<day()||date>plus(day(),s.advance))return fail('Check your date and services.')
    const lens=services.map(id=>s.services.find(x=>x.active&&x.id===id)?.mins)
    return respond({times:lens.every(Boolean)?slots(s,date,lens,true,Date.now()):[]})
   }

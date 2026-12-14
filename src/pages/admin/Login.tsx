@@ -32,15 +32,16 @@ export default function Login() {
         password,
       })
 
+      setPassword('')
       if (signInErr) {
-        setError(signInErr.message)
+        setError('Sign-in failed. Check your details or try again later.')
         setLoading(false)
       } else {
         // Auth state listener in AuthContext will fetch the profile,
         // which then triggers redirect in the useEffect above.
       }
-    } catch (err) {
-      console.error('Login error:', err)
+    } catch {
+      setPassword('')
       setError('An unexpected error occurred during login.')
       setLoading(false)
     }
@@ -52,8 +53,8 @@ export default function Login() {
         <div className="mx-auto w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center mb-4 text-indigo-600">
           <Shield className="w-6 h-6 stroke-[2]" />
         </div>
-        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight font-sans">Admin Portal</h1>
-        <p className="text-slate-500 mt-2 text-sm font-medium">Sign in to manage appointments and parlor configurations.</p>
+        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight font-sans">Staff sign-in</h1>
+        <p className="text-slate-500 mt-2 text-sm font-medium">Use the shared tablet account to open the diary.</p>
       </div>
 
       {error && (
@@ -69,7 +70,7 @@ export default function Login() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@dogparlour.com"
+              autoComplete="username"
               disabled={loading}
               className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-slate-800 placeholder-slate-400 font-medium text-sm disabled:opacity-50"
             />
@@ -82,7 +83,7 @@ export default function Login() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              autoComplete="off"
               disabled={loading}
               className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-slate-800 placeholder-slate-400 font-medium text-sm disabled:opacity-50"
             />
@@ -107,6 +108,7 @@ export default function Login() {
           </button>
         </form>
       </SectionCard>
+      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="block text-center mt-5 underline">Staff privacy notice</a>
     </div>
   )
 }

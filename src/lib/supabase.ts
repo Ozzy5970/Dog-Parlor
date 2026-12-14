@@ -7,4 +7,11 @@ if (import.meta.env.VITE_REHEARSAL !== 'yes' && (!supabaseUrl || !supabaseAnonKe
   console.warn('Missing Supabase environment variables. Please check your .env file.')
 }
 
-export const supabase = createClient(supabaseUrl || 'https://unconfigured.invalid', supabaseAnonKey || 'unconfigured')
+export const supabase = createClient(supabaseUrl || 'https://unconfigured.invalid', supabaseAnonKey || 'unconfigured', {
+  auth: {
+    storageKey: 'groomers-tablet',
+    storage: window.sessionStorage,
+    detectSessionInUrl: false,
+    persistSession: location.pathname.startsWith('/admin'),
+  },
+})

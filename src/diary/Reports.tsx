@@ -5,7 +5,7 @@ import type {Diary} from '../../supabase/functions/_shared/diary'
 import {Ledger,ExpenseList} from './Operations'
 import type {Run} from './Operations'
 import {fields,nice} from './format'
-import {demo} from './sample'
+import {demo} from './runtime'
 import './reports.css'
 
 type Props={offline:boolean,s:Diary,token:string,close:()=>void,busy:boolean,error:string,run:Run}
