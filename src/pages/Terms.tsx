@@ -36,8 +36,8 @@ export default function Terms() {
 
           setBusiness({
             name: bizData.name,
-            email: bizData.email,
-            phone: bizData.phone,
+            email: bizData.email?.includes('@') ? bizData.email : null,
+            phone: /^\+?[0-9 ()-]{9,22}$/.test(bizData.phone||'') ? bizData.phone : null,
             address: addressParts.join(', ') || null,
           })
 

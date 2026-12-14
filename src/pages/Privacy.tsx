@@ -55,6 +55,12 @@ export default function Privacy(){
  return <div className="gp"><main className="privacyPage">
   <a className="btn" href="/">{demo?'Back to diary':'Back to Groomers'}</a>
   <h1>Privacy notice</h1>
-  <div className="paper"><PrivacyNotice/></div>
+  <div className="paper">{!demo&&draft?<article className="privacyNotice">
+   <h3>Browsing the grooming menu</h3>
+   <p>Choose a size and cut without giving us your name, address or contact details. Online appointment requests are paused. Our website and Supabase receive technical information such as your IP address and browser details to serve and protect these pages.</p>
+   <h3>Visits arranged with reception</h3>
+   <p>Groomers Dog Parlour uses contact details, your dog’s grooming and care notes, and visit and payment records to arrange appointments and provide the service. Give us a home address only if we need it for transport. Please share only the information we need to care for your dog.</p>
+   <p>Our diary uses Supabase in Ireland. Authorised team members use the records for their work. We keep records for service, dispute resolution and required record keeping. Ask reception for the owner to discuss access, corrections, objections or deletion. You can also contact the <a href="https://inforegulator.org.za/contact-us/">Information Regulator of South Africa</a>.</p>
+  </article>:<PrivacyNotice/>}</div>
  </main></div>
 }

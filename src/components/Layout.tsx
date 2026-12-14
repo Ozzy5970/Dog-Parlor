@@ -190,9 +190,11 @@ export default function Layout({ children }: LayoutProps) {
           isAdmin ? 'max-w-6xl' : 'max-w-4xl'
         }`}>
           {!isAdmin && (
-            <div className="flex justify-center space-x-4 mb-1">
+            <div className="flex flex-wrap justify-center gap-3 mb-1">
               <Link to="/privacy" className="text-slate-500 hover:text-indigo-600 transition-colors focus:outline-none focus:underline">Privacy Policy</Link>
               <span className="text-slate-300 font-normal">•</span>
+              <Link to="/terms" className="hover:text-indigo-600">Terms</Link>
+              <Link to="/booking-policy" className="hover:text-indigo-600">Booking policy</Link>
               <Link to="/admin/login" className="text-slate-500 hover:text-indigo-600">Staff sign-in</Link>
             </div>
           )}

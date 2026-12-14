@@ -2,6 +2,8 @@ import {BrowserRouter,Routes,Route} from 'react-router-dom'
 import {AuthProvider,useAuth} from './context/AuthContext'
 import ProtectedAdminRoute from './components/admin/ProtectedAdminRoute'
 import Login from './pages/admin/Login'
+import Terms from './pages/Terms'
+import BookingPolicy from './pages/BookingPolicy'
 import Privacy from './pages/Privacy'
 import {useState,useEffect} from 'react'
 import {supabase} from './lib/supabase'
@@ -26,7 +28,9 @@ export default function App(){
   <Route path="/admin/login" element={<Login/>}/>
   <Route path="/admin/*" element={<ProtectedAdminRoute><Staff/></ProtectedAdminRoute>}/>
   <Route path="/privacy" element={<Privacy/>}/>
-  <Route path="/book" element={<Layout><Choose/></Layout>}/>
+  <Route path="/terms" element={<Layout><Terms/></Layout>}/>
+  <Route path="/booking-policy" element={<Layout><BookingPolicy/></Layout>}/>
+  <Route path="/book"  element={<Layout><Choose/></Layout>}/>
   <Route path="*" element={<Layout><Home/></Layout>}/>
  </Routes></BrowserRouter></AuthProvider>
 }
