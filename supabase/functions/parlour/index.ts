@@ -1,8 +1,9 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.106.1'
-import {apply,instant,report,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
+import {apply,instant,total,report,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
 import type {Actor,Diary} from '../_shared/diary.ts'
 
-const origins=['https://groomersdogparlour.co.za','https://www.groomersdogparlour.co.za',Deno.env.get('DIARY_STAGING_ORIGIN')].filter(Boolean)
+const app='https://app.groomersdogparlour.co.za'
+const origins=[app,'https://groomersdogparlour.co.za','https://www.groomersdogparlour.co.za'].filter(Boolean)
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||''
  const headers={'Access-Control-Allow-Origin':origins.includes(origin)?origin:origins[0]!,
@@ -17,9 +18,13 @@ Deno.serve(async req=>{
  try{
   const text=await req.text()
   if(text.length>700000)return fail('Please shorten your notes.')
-  const {pairTablet,mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass}=JSON.parse(text)
+  const envelope=JSON.parse(text)
+  const signed=typeof envelope?.payload==='string'
+  const payload=signed?JSON.parse(envelope.payload):envelope
+  const {deviceAction,mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass,unlock,pass,status}=payload
   const publicRequest=mode==='web'
-  if(mode!==undefined&&!['web','staff','owner'].includes(mode))return fail('Invalid request.')
+  if(!['web','staff','owner'].includes(mode)||signed!==(mode==='staff')||publicRequest===(origin===app))return fail('No access.')
+  if(deviceAction&&mode!=='owner'||(unlock||status)&&mode!=='staff'||payload.pairTablet)return fail('No access.')
   if(command&&(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.key)||typeof command.key!=='string'||typeof command.action!=='string'))return fail('Invalid request.')
   if(publicRequest){
    if(employee||receipt||pin||beginBooking||bookingPass||photo||text.length>32000)return fail('Invalid request.')
@@ -32,30 +37,50 @@ Deno.serve(async req=>{
   const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
   const web=mode==='web'
   let actor:Actor={id:'',name:'Online',role:'public'}
-  let business=Deno.env.get('DIARY_BUSINESS_ID')
-  let pepper=Deno.env.get('TABLET_PIN_PEPPER')
-  let device=''
-  if(!business||pairTablet){
-   const {data:config,error}=await db.rpc('diary_runtime')
-   if(error||!config?.business||(business&&business!==config.business))return fail('Diary configuration unavailable.')
-   business=config.business
-   pepper=config.pepper
-   device=config.device
+  const {data:config,error:configError}=await db.rpc('diary_runtime')
+  if(configError||!config?.business||!config.device||!config.pepper)return fail('Diary configuration unavailable.')
+  const {business,pepper,device}=config
+  const expected=Deno.env.get('DIARY_BUSINESS_ID')
+  if(expected&&expected!==business)return fail('No access.')
+  if(mode==='owner'){
+   const jwt=(req.headers.get('authorization')||'').replace(/^Bearer /i,'')
+   const {data:{user},error:authError}=await db.auth.getUser(jwt)
+   if(authError||!user||!user.email_confirmed_at)return fail('Please sign in again.')
+   // Only inspect claims of the same token that Auth just verified.
+   const claims=JSON.parse(atob(jwt.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))
+   if(claims.sub!==user.id||claims.aal!=='aal2'||!claims.session_id)return fail('Please sign in again.')
+   const {data:profile,error}=await db.from('profiles').select('role,business_id,full_name,email').eq('id',user.id).single()
+   if(error||profile?.role!=='owner'||profile.business_id!==business)return fail('No access.')
+   const operation=deviceAction||'check'
+   if(!['pair','check','revoke'].includes(operation)||deviceAction&&(command||employee||receipt))return fail('Invalid request.')
+   let pub=null
+   if(operation==='pair'){
+    const key=payload.publicKey
+    if(config.tablet||!key||![key.x,key.y].every(v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(v)))return fail('Check the tablet registration.')
+    pub={kty:'EC',crv:'P-256',x:key.x,y:key.y}
+    await crypto.subtle.importKey('jwk',pub,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
+   }
+   if(operation==='revoke'&&payload.registration!==device)return fail('Check the tablet registration.')
+   const verified=await db.rpc('diary_owner',{b:business,who:user.id,sid:claims.session_id,operation,device_id:device,pub})
+   if(verified.error||verified.data!==true)return fail('Please sign in again.')
+   if(deviceAction)return respond({ok:true,registration:operation==='check'&&config.tablet?device:null,paired:config.paired})
+   actor={id:user.id,name:profile.full_name||profile.email,role:'owner'}
   }
-  if(!web){
-   const {data:{user}}=await db.auth.getUser((req.headers.get('authorization')||'').replace(/^Bearer /i,''))
-   if(!user)return fail('Please sign in again.')
-   const {data:profile,error:profileError}=await db.from('profiles').select('role,business_id,full_name,email').eq('id',user.id).single()
-   const tablet=device&&user.email_confirmed_at&&user.email==='desk-'+device+'@tablet.invalid'
-   const data=tablet&&!profile&&profileError?.code==='PGRST116'?{role:'staff',business_id:business,full_name:'Work tablet',email:''}:profile
-   if(!data||!business||data.business_id!==business||!['owner','staff'].includes(data.role))return fail('No access.')
-   actor={id:user.id,name:data.full_name||data.email,role:data.role}
-   business=data.business_id
+  if(mode==='staff'){
+   const denied=()=>respond({locked:true,message:'Check the tablet registration.'})
+   if(!config.tablet||!Number.isSafeInteger(payload.at)||Math.abs(Date.now()-payload.at)>90000||
+     typeof payload.nonce!=='string'||typeof envelope.signature!=='string'||envelope.signature.length!==88)return denied()
+   const key=await crypto.subtle.importKey('jwk',config.tablet,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
+   const valid=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,Uint8Array.from(atob(envelope.signature),c=>c.charCodeAt(0)),new TextEncoder().encode(envelope.payload))
+   if(!valid)return denied()
+   const once=await db.rpc('diary_nonce',{b:business,device_id:device,challenge:payload.nonce})
+   if(once.error||once.data!==true)return denied()
+   actor={id:device,role:'staff',name:'Work tablet'}
   }
-  if(!business)return fail('Booking is unavailable. Please call the parlour.')
-  if(mode==='owner'&&actor.role!=='owner')return fail('Only the owner can sign in here.')
-  if(actor.role==='owner'&&mode==='staff')return fail('Use the shared staff account on this tablet.')
-  if(actor.role==='owner'&&(beginBooking||instant(command?.action)||['Book','Clock','Checkout','Payment','Pay family'].includes(command?.action)))return fail('Use the staff diary for this action.')
+  const managementActions=['Settings','Option','Service','Block','Unblock','Reopen','Remove employee',
+   'Review month','Reopen month','Correct shift','Add missed shift','Refund','Discount','Extra','Quote','Collect']
+  if(actor.role==='owner'&&(beginBooking||command&&(!managementActions.includes(command.action)||
+   command.action==='Collect'&&(command.fields?.settle||!command.fields?.reason?.trim()))))return fail('Use the staff diary for this action.')
   const authActor=actor
   if(actor.role==='staff'&&beginBooking&&command)return fail('Start the booking separately.')
   if(!web&&employee&&actor.role!=='owner')return fail('Owner login required.')
@@ -68,24 +93,11 @@ Deno.serve(async req=>{
    const secret=await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign'])
    return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',secret,encoder.encode(value))),x=>x.toString(16).padStart(2,'0')).join('')
   }
-  // A verified owner can start a separate, restricted device session. The
-  // random device identifier is stored privately. No mail or link is sent.
-  if(pairTablet){
-   if(web||mode!=='owner'||actor.role!=='owner'||!device||command||employee||beginBooking)return fail('Owner login required.')
-   const email='desk-'+device+'@tablet.invalid'
-   const {data:link,error}=await db.auth.admin.generateLink({type:'magiclink',email})
-   if(error||!link?.properties?.hashed_token||link.user?.email!==email)return fail('Unable to prepare the tablet account.')
-   const id=link.user.id
-   const {data:old,error:readError}=await db.from('profiles').select('role,business_id').eq('id',id).maybeSingle()
-   if(readError||old)return fail('Tablet account unavailable.')
-   const deviceAuth=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}})
-   const {data:paired,error:loginError}=await deviceAuth.auth.verifyOtp({type:'email',token_hash:link.properties.hashed_token})
-   if(loginError||!paired?.session||paired.user?.id!==id)return fail('Unable to sign in the tablet.')
-   return respond({tablet:{access_token:paired.session.access_token,refresh_token:paired.session.refresh_token}})
-  }
+  if(unlock&&(command||beginBooking||status))return fail('Invalid request.')
+  if(status&&(command||beginBooking||pin))return fail('Invalid request.')
   const quick=command&&instant(command.action)
   if(quick&&authActor.role==='staff')actor={...authActor,name:'Work tablet'}
-  const needCode=authActor.role==='staff'&&(beginBooking||command&&command.action!=='Book'&&!quick)
+  const needCode=authActor.role==='staff'&&(unlock||beginBooking||command&&command.action!=='Book'&&!quick)
   if(!web&&(employee||needCode)){
    let digest=null
    if(!employee?.list){
@@ -111,6 +123,30 @@ Deno.serve(async req=>{
   const s:Diary=data.state
   if(s.launchLocked&&(web&&command||command?.action==='Pause'))return fail('Online requests are paused for setup.')
   if(actor.role==='staff'&&s.retired?.includes(actor.id))return fail('This staff code is inactive.')
+  // Idle tablets only see the opening state. The PIN unlock ticket lives in memory,
+  // expires quickly, and cannot outlive the employee's current shift.
+  const isStaff=authActor.role==='staff'
+  const working=(state:Diary)=>state.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(day())&&!state.retired?.includes(x.staff))
+  const starting=isStaff&&command?.action==='Clock'&&command.fields?.direction==='in'
+  const proof=(shift:string,expiry:number)=>mac(JSON.stringify(['desk',business,device,shift,expiry]))
+  const locked=()=>respond({locked:true,message:'Unlock the diary again.'})
+  if(isStaff){
+   if(status)return respond({working:working(s).length>0,closed:!!report(s,day()).closed,rev:s.rev})
+   if(unlock&&!working(s).some(x=>x.staff===actor.id))return fail('Use the code of someone on duty or clock in first.')
+   if(!unlock&&!starting&&(!Number.isSafeInteger(pass?.expiry)||pass.expiry<Date.now()||
+    !working(s).some(x=>x.id===pass.shift)||pass.signature!==await proof(pass.shift,pass.expiry)))return locked()
+  }
+  async function view(state:Diary){
+   if(!isStaff)return respond({state:staffView(state,authActor)})
+   const shift=working(state).find(x=>unlock||starting?x.staff===actor.id:x.id===pass?.shift)
+   if(!shift)return respond({locked:true,closed:!!report(state,day()).closed&&!working(state).length})
+   const expiry=Date.now()+240000
+   return respond({state:staffView(state,authActor),pass:{shift:shift.id,expiry,signature:await proof(shift.id,expiry)}})
+  }
+  if(actor.role==='owner'&&command?.action==='Collect'){
+   const visit=s.visits.find(x=>x.id===command.id)
+   if(!visit||!visit.legacy&&total(s,visit).due===0)return fail('Use the staff diary for this action.')
+  }
   if(authActor.role==='staff'&&(beginBooking||command?.action==='Book')){
    if(s.requiresOpening){
     const till=report(s,day())
@@ -135,8 +171,8 @@ Deno.serve(async req=>{
    const lens=services.map(id=>s.services.find(x=>x.active&&x.id===id)?.mins)
    return respond({times:lens.every(Boolean)?slots(s,date,lens,true,Date.now()):[]})
   }
-  if(!command||data.seen)return respond({state:staffView(s,authActor)})
-  if(!web&&rev!==s.rev)return respond({conflict:true,state:staffView(s,authActor)})
+  if(!command||data.seen)return await view(s)
+  if(!web&&rev!==s.rev)return respond({conflict:true,state:starting?undefined:staffView(s,authActor)})
   if(web&&s.events.filter(e=>e.action==='Request'&&Date.parse(e.at)>Date.now()-60000).length>=12)return fail('Please try again in a minute.')
   if(command.fields)delete command.fields.receipt
   let file:Uint8Array|undefined
@@ -158,6 +194,6 @@ Deno.serve(async req=>{
    delta:{operator:actor.id,items:changes(s,next),event:next.events.at(-1),previousLimit:s.limit,previousPause:s.paused,blocks:next.blocks,previousBlocks:s.blocks}})
   if(err)throw Error()
   if(!ok&&path)await db.storage.from('parlour-receipts').remove([path])
-  return ok?respond({state:staffView(next,authActor)}):respond({conflict:true})
+  return ok?await view(next):respond({conflict:true})
  }catch{return fail('Unable to confirm. Refresh and check the diary before retrying.')}
 })

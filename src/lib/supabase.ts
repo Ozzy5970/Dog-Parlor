@@ -11,8 +11,8 @@ if (import.meta.env.VITE_REHEARSAL !== 'yes' && (!supabaseUrl || !supabaseAnonKe
 export const supabase = createClient(supabaseUrl || 'https://unconfigured.invalid', supabaseAnonKey || 'unconfigured', {
   auth: {
     storageKey: 'groomers-tablet',
-    storage: window.sessionStorage,
+    autoRefreshToken: false,
     detectSessionInUrl: false,
-    persistSession: location.pathname.startsWith('/admin'),
+    persistSession: false,
   },
 })

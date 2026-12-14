@@ -22,11 +22,15 @@
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://pzwlqdyqdtkkfsbkakqw.supabase.co https://challenges.cloudflare.com; img-src 'self' data: blob: https://pzwlqdyqdtkkfsbkakqw.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self';"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
         }
       ]
     },
     {
-      "source": "/admin/:path*",
+      "source": "/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -36,6 +40,12 @@
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow, noarchive"
         }
+      ],
+      "has": [
+        {
+          "type": "host",
+          "value": "app.groomersdogparlour.co.za"
+        }
       ]
     }
   ],
@@ -43,6 +53,13 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/admin/:path*",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }

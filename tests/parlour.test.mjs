@@ -14,7 +14,14 @@ const date=plus(day(),1)
 const s={rev:0,limit:1,hours:{[new Date(date).getUTCDay()]:['08:00','17:00']},notice:30,interval:30,advance:60,paused:false,blocks:[],entries:[],events:[],shifts:[],visits:[],
  services:[{id:'a',name:'Wash',active:true,price:35000,mins:90,size:'All'}]}
 const req=()=>({action:'Request',key:uid(),fields:{date,time:'08:00',client:'Test Person',phone:'0000000000',transport:'None'},dogs:[{name:'Mango',breed:'Lab',size:'Large',care:'Private note',service:'a',pet:'',note:'',cut:''}]})
-let handler,dbState=s
+const work='https://app.groomersdogparlour.co.za'
+const key=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify'])
+const publicKey=await crypto.subtle.exportKey('jwk',key.publicKey)
+const runtime={business:'shop',device:uid(),pepper:'synthetic-secret'.repeat(3),tablet:publicKey}
+const ownerJwt=(aal='aal2',id='current')=>'header.'+Buffer.from(JSON.stringify({aal,sub:'owner',session_id:id})).toString('base64url')+'.mock'
+const nonces=new Set()
+let handler,dbState=s,pass
+let operator='b'
 const keys=new Set()
 const env={DIARY_BUSINESS_ID:'shop',TURNSTILE_SECRET_KEY:'test-only'}
 globalThis.Deno={serve:fn=>{handler=fn},env:{get:k=>env[k]}}
@@ -22,13 +29,25 @@ const original=globalThis.fetch
 after(()=>{globalThis.fetch=original})
 globalThis.fetch=async(_,init)=>Response.json({success:init.body.get('response')==='valid',hostname:new URL(origin).hostname})
 globalThis.fakeDatabase={
- auth:{getUser:async key=>({data:{user:['staff','owner'].includes(key)?{id:key}:null}})},
+ auth:{getUser:async key=>({data:{user:[ownerJwt(),ownerJwt('aal1'),ownerJwt('aal2','revoked')].includes(key)?{id:'owner',email_confirmed_at:'verified'}:null}})},
  from:()=>({select:()=>({eq:(_,id)=>({single:async()=>({data:{role:id,full_name:id,business_id:'shop'}})})})}),
  rpc:async(fn,p)=>{
+  if(fn==='diary_runtime')return {data:runtime}
   assert.equal(p.b,'shop')
+  if(fn==='diary_owner'){
+   if(p.sid!=='current'||p.who!=='owner')return {data:false}
+   if(p.operation==='pair')runtime.tablet=p.pub
+   if(p.operation==='revoke'){runtime.tablet=null;runtime.device=uid()}
+   return {data:true}
+  }
+  if(fn==='diary_nonce'){
+   if(nonces.has(p.challenge))return {data:false}
+   nonces.add(p.challenge)
+   return {data:true}
+  }
   if(fn==='tablet_staff'){
    assert.match(p.digest,/^[a-f0-9]{64}$/)
-   return {data:{id:'b',name:'Mia'}}
+   return {data:{id:operator,name:'Mia'}}
   }
   if(fn==='diary_read')return {data:{state:structuredClone(dbState),seen:keys.has(p.k)}}
   assert.equal(fn,'diary_commit')
@@ -38,9 +57,19 @@ globalThis.fakeDatabase={
  }
 }
 await import('data:text/javascript,'+encodeURIComponent(source))
-const send=async(body,who='none',site=origin)=>{
- const res=await handler(new Request(origin,{method:'POST',headers:{origin:site,authorization:'Bearer '+who},body:JSON.stringify(body)}))
+const signed=async(body,at=Date.now())=>{
+ const payload=JSON.stringify({mode:'staff',pass,...body,nonce:uid(),at})
+ const signature=Buffer.from(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(payload))).toString('base64')
+ return {payload,signature}
+}
+const raw=async(body,who='none',site=work)=>{
+ const res=await handler(new Request(site,{method:'POST',headers:{origin:site,authorization:'Bearer '+who},body:JSON.stringify(body)}))
  return res.json()
+}
+const send=async(body,who='none',site=body.mode==='web'?origin:work)=>{
+ const result=await raw(who==='staff'?await signed(body):{mode:who,...body},who==='owner'?ownerJwt():who,site)
+ if(result.pass)pass=result.pass
+ return result
 }
 test('Edge rejects invalid session and unverified requests, returns only safe public data',async()=>{
  assert.ok((await send({mode:'staff',role:'owner'})).message)
@@ -68,7 +97,9 @@ test('Edge checks current role and version before committing',async()=>{
  const res=await send({rev:1,command},'owner')
  assert.equal(res.state.limit,3)
  assert.equal(res.state.events.length,2)
- const reception=await send({},'staff')
+ assert.equal((await send({},'staff')).state,undefined)
+ dbState.shifts=[{staff:'b',name:'Mia',id:uid(),start:new Date().toISOString()}]
+ const reception=await send({unlock:true,pin:'1111'},'staff')
  assert.deepEqual(reception.state.events,[])
  assert.equal(reception.state.visits[0].care,'Private note')
 })
@@ -84,6 +115,7 @@ test('Staff session cannot read owner reports, load codes, fetch receipts or clo
 test('A booking code grants only one command key on an active shift',async()=>{
  env.TABLET_PIN_PEPPER='synthetic-test-secret'.repeat(3)
  dbState={...dbState,requiresOpening:true,entries:[{id:uid(),kind:'Float',at:new Date().toISOString(),amount:0}],shifts:[{staff:'b',id:uid(),name:'Mia',start:new Date().toISOString()}]}
+ await send({unlock:true,pin:'1111'},'staff')
  const begin=await send({mode:'staff',beginBooking:true,pin:'1111'},'staff')
  assert.ok(begin.bookingPass)
  const {bookingPass}=begin
@@ -120,6 +152,7 @@ test('Tablet shortcuts need an open day and cannot bypass payment or access mana
  try{
   const id=uid(),at=new Date().toISOString()
   dbState={...s,requiresOpening:true,visits:[{id,status:'Here',checked:true,price:35000,date:day(),name:'Milo'}],entries:[{id:uid(),kind:'Float',amount:30000,at}],shifts:[{staff:'sam',name:'Sam Jacobs',id:uid(),start:at}]}
+  operator='sam';await send({unlock:true,pin:'1111'},'staff');operator='b'
   const body={mode:'staff',rev:0,command:{key:uid(),action:'Mark ready',id}}
   assert.ok((await send(body)).message)
   assert.equal((await send(body,'staff')).state.visits[0].status,'Ready')
@@ -191,30 +224,44 @@ test('Public launch guard hides provisional amounts, denies intake, and pairing 
  }finally{dbState=before;globalThis.fakeDatabase.rpc=original}
 })
 
-test('An owner can pair an isolated device and the device only gets the opening screen',async()=>{
- const before=dbState,db=globalThis.fakeDatabase,config=env.DIARY_BUSINESS_ID
- const desk={id:'desk',email:'desk-test@tablet.invalid',email_confirmed_at:'2026-12-14'}
- try{
-  delete env.DIARY_BUSINESS_ID
-  dbState={...s,requiresOpening:true,visits:[{name:'Hidden'}]}
-  globalThis.fakeDatabase={
-   auth:{
-    getUser:async key=>key==='tablet'?{data:{user:desk}}:db.auth.getUser(key),
-    admin:{generateLink:async({type,email})=>{
-     assert.equal(type,'magiclink');assert.equal(email,desk.email)
-     return {data:{properties:{hashed_token:'one-use'},user:desk}}
-    }},
-    verifyOtp:async({token_hash})=>{
-     assert.equal(token_hash,'one-use')
-     return {data:{user:desk,session:{access_token:'tablet',refresh_token:'stub'}}}
-    }
-   },
-   from:()=>({select:()=>({eq:(_,id)=>id==='desk'?{single:async()=>({data:null,error:{code:'PGRST116'}}),maybeSingle:async()=>({data:null})}:db.from().select().eq(_,id)})}),
-   rpc:async(name,p)=>name==='diary_runtime'?{data:{business:'shop',device:'test',pepper:'synthetic'.repeat(5)}}:db.rpc(name,p)
+test('Owner access requires the app host, verified MFA and a live session even for reads',async()=>{
+ for(const jwt of [ownerJwt('aal1'),ownerJwt('aal2','revoked'),'invalid']){
+  for(const extra of [{},{deviceAction:'pair',publicKey},{employee:{list:true}},{receipt:'test'}]){
+   const reply=await raw({mode:'owner',...extra},jwt)
+   assert.ok(reply.message)
+   assert.equal(reply.state,undefined)
   }
-  const pairing=await send({mode:'owner',pairTablet:true},'owner')
-  assert.deepEqual(pairing,{tablet:{access_token:'tablet',refresh_token:'stub'}})
-  assert.deepEqual((await send({mode:'staff'},'tablet')).state.visits,[])
-  assert.ok((await send({mode:'owner'},'tablet')).message)
- }finally{globalThis.fakeDatabase=db;env.DIARY_BUSINESS_ID=config;dbState=before}
+ }
+ assert.ok((await raw({mode:'owner'},ownerJwt(),origin)).message)
+ assert.ok((await raw({},ownerJwt())).message)
+ assert.ok((await raw({mode:'staff',pin:'1111'})).message)
+ assert.ok((await raw({mode:'owner'},ownerJwt())).state)
+})
+test('Pair once, reject replay and tampering, lock immediately on revocation',async()=>{
+ const before=dbState
+ dbState={...s,requiresOpening:true,visits:[{name:'Hidden'}]}
+ runtime.tablet=null
+ pass=undefined
+ const packet=await signed({status:true})
+ assert.ok((await raw(packet)).locked)
+ assert.equal((await send({deviceAction:'pair',publicKey},'owner')).ok,true)
+ assert.ok((await send({deviceAction:'pair',publicKey},'owner')).message)
+ const status=await raw(packet)
+ assert.deepEqual(status,{closed:false,working:false,rev:0})
+ assert.ok((await raw(packet)).locked)
+ const tampered=await signed({status:true})
+ tampered.payload+=' '
+ assert.ok((await raw(tampered)).locked)
+ assert.ok((await raw(await signed({status:true},Date.now()-120000))).locked)
+ assert.ok((await send({},'staff')).locked)
+ const clock=await send({command:{key:uid(),action:'Clock',fields:{direction:'in'}},rev:0,pin:'1111'},'staff')
+ assert.deepEqual(clock.state.visits,[])
+ assert.ok(clock.pass)
+ assert.ok((await send({pass:{...pass,expiry:0}},'staff')).locked)
+ const open=await send({command:{key:uid(),action:'Float',fields:{amount:'200',method:'Cash'}},rev:1,pin:'1111'},'staff')
+ assert.equal(open.state.visits[0].name,'Hidden')
+ assert.ok((await send({deviceAction:'revoke',registration:uid()},'owner')).message)
+ assert.ok((await send({deviceAction:'revoke',registration:runtime.device},'owner')).ok)
+ assert.ok((await send({},'staff')).locked)
+ dbState=before
 })
