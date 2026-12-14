@@ -1,6 +1,6 @@
 import {useState,useEffect} from 'react'
 import {Camera,Trash2,Download,Check,Plus,Pencil,Undo2,Wallet,Users,ChevronRight} from 'lucide-react'
-import {receipts,refOf,closures,day,money,report,stamp,options,preset,staffRef,responsible} from '../../supabase/functions/_shared/diary'
+import {serviceTitle,receipts,refOf,closures,day,money,report,stamp,staffRef,responsible} from '../../supabase/functions/_shared/diary'
 import type {Diary,Entry,Fields} from '../../supabase/functions/_shared/diary'
 import {fields,nice} from './format'
 import {demo,practiceStaff,savePracticeStaff} from './runtime'
@@ -138,7 +138,7 @@ export function Ledger({s,date,token,open}:{s:Diary,date:string,token?:string,op
  const t=report(s,date)
  const rows=(entries:Entry[])=>entries.length?entries.map(e=>{
  const visit=s.visits.find(v=>v.id===e.visit)
- const title=visit?visit.title:e.advance&&!e.settled?'Cash advance':e.kind==='Return'?'Change returned':e.category||e.kind
+ const title=visit?serviceTitle(visit):e.advance&&!e.settled?'Cash advance':e.kind==='Return'?'Change returned':e.category||e.kind
  return <div key={e.id} className="entry"><div className="between"><b>{title}{visit?' — '+visit.name:''}</b><strong>{money(e.amount)}</strong></div>
  <small>{e.kind==='Return'?'Till cash':e.kind+' '+e.method} at {stamp(e.at).slice(-5)} by {token?responsible(e):e.by}</small>
  {['Payment','Refund'].includes(e.kind)&&<small>#{refOf(e).slice(0,10)}{visit?' · '+visit.client:''}</small>}
@@ -179,21 +179,6 @@ export function Cash({s,page,open,run}:{s:Diary,page:string,open:Open,run:Run}){
  {count!==''&&Number.isFinite(variance)&&<p className={variance?'notice':'includedNote'}>{variance?money(Math.abs(variance))+(variance>0?' over':' short')+'. Check the count before closing.':'Till balanced'}</p>}<label>Closing note (optional)<input name="reason" placeholder="Any difference is saved automatically"/></label>
  <button className="primary" disabled={!!t.advances.length}><Wallet/>Cash up</button></form></>}
  {!t.opening&&<button onClick={()=>open('Float')}>Opening count</button>}
- </>
-}
-
-export function Menu({s,edit,open}:{s:Diary,edit:boolean,open:Open}){
- return <>
- {edit&&<p>New prices apply to new bookings.</p>}
- <div className="cards">{s.services.filter(x=>edit||x.active).map(x=><button disabled={!edit} key={x.id} onClick={()=>open('Service',x.id)}><b>{x.name}</b><strong>{money(x.price)}</strong><small>{x.mins} min {x.active?'':' · hidden'}</small> {!/wash|nail/i.test(x.name)&&<small>{options(s).filter(y=>preset(s,x).includes(y.id)).map(y=>y.name).join(' · ')}</small>}</button>)}</div>
- {edit&&<button onClick={()=>open('Service')}>Add service</button>}
- <h3>Cut choices</h3><div className="block stack"><p><b>Summer cut</b> · Short body clip, feet and hygiene trim.</p><p><b>Trim & tidy</b> · Face, feet and hygiene trim. Keep the body length.</p></div>
- <details><summary>Grooming sheet</summary><div className="stack">
- <b>Trim & tidy</b><p>Body, feet, face, under tail, clean shave face and shave tummy.</p>
- <b>Cut & finish</b><p>Scissor cut all over, puffy legs, typical breed groom, thin out or discuss cut.</p>
- <b>Blade</b><p>#3, 3/4, #4, #5 or #7 (very short, shaved or summer cut).</p>
- <b>Care</b><p>Wash & blow dry, brush, nails, glands, clean ears, dip and special shampoo.</p>
- </div></details>
  </>
 }
 
@@ -284,7 +269,7 @@ export function Receipts({s,initial}:{s:Diary,initial:string}){
   return <div className="expenseRow" key={refOf(e)}>
   <div className="between"><b>{stamp(e.at).slice(-5)} · {e.method} {e.kind.toLowerCase()}</b><b>{money(lines.reduce((n,l)=>n+l.amount,0))}</b></div>
   {lines.map(l=>{const v=s.visits.find(x=>x.id===l.visit)
-   return <p key={l.id}>{v?[v.title,v.name,v.client].join(' · '):l.kind}</p>})}
+   return <p key={l.id}>{v?[serviceTitle(v),v.name,v.client].join(' · '):l.kind}</p>})}
   <div className="between"><small>#{ref} · {e.by}</small><button onClick={()=>download(lines)}><Download/>Receipt PDF</button></div></div>
  })}</>
 }

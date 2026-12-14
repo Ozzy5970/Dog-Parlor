@@ -432,3 +432,11 @@ body:has(.gp dialog[open]){overflow:hidden}
 .gp .privacyNotice address{font-style:normal;display:grid;gap:3px}
 .gp .privacyNotice .privacyTag{font-size:14px;color:#57655d;font-weight:650}
 .gp .publicShop footer{margin:26px auto;text-align:center}
+.gp .controls span.pausedWarning{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:650;padding:10px 12px;min-height:45px;border-radius:12px}
+.gp .controls span.pausedWarning svg{width:19px;height:19px}
+.gp .journal .ownerStrip{padding-top:16px;margin-bottom:0}
+.gp .ownerStrip+.diaryHeading{padding-top:16px}
+.gp .journalPage .service span,.gp .partChoice span,.gp .cutGrid button{overflow-wrap:anywhere}
+@media(max-width:600px){
+ .gp .journalPage .row .owing{padding-inline:2px;font-size:13px;overflow-wrap:anywhere}
+}

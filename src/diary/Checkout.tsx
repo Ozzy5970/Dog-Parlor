@@ -26,9 +26,9 @@ export function Checkout({s,v,run}:{s:Diary,v:Visit,run:Run}){
  }}>
  <section className="bill">
  <div className="between"><h3>{v.name}</h3><span>{v.client}</span></div>
- <div className="between"><b>{v.title}</b><b>{money(v.price)}</b></div>
- {v.cut&&v.cut!=='No cut'&&<p>{v.cut}</p>}
- {v.breakdown&&v.breakdown.length>1&&<details><summary>Service breakdown</summary>{v.breakdown.slice(1).map((x,i)=><div key={i} className="between">{x.name}<span>{x.amount?money(x.amount):'Included'}</span></div>)}</details>}
+ <div className="between"><b>{v.title}{v.addOns?' + extras':''}</b><b>{money(v.price)}</b></div>
+ {v.cut&&v.cut!=='No cut'&&v.cut!==v.title&&<p>{v.cut}</p>}
+ {v.breakdown&&v.breakdown.length>1&&<details><summary>Service breakdown</summary>{v.breakdown.map((x,i)=><div key={i} className="between">{x.name}<span>{x.amount?money(x.amount):'Included'}</span></div>)}</details>}
  {v.done?<p>Work recorded · {[v.done,...(v.workItems||[])].join(', ')}</p>:v.plan&&v.plan!=='-'?<p>Planned · {v.plan.replaceAll('|',', ')}</p>:null}
  {corrections.map(e=><div key={e.id} className="between"><span>{e.reason}</span><b>{e.kind==='Discount'?'−':'+'}{money(e.amount)}</b></div>)}
  <div className="between billTotal"><b>Cost {money(price)}</b><button type="button" className="bare" onClick={()=>{edit(!editing);change((price/100).toFixed(2));explain('');split(false)}}><Pencil/>{editing?'Keep original':'Change price'}</button></div>

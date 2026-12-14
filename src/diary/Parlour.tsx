@@ -1,10 +1,12 @@
 import {PrivacyNotice,PrivacyLink,privacyHref} from '../pages/Privacy'
 import {Checkout} from './Checkout'
-import {Receipts,Closures,ShiftPanel,Cash,Menu,Expense,ExpenseList,Shopping,Pause,TeamAdmin} from './Operations'
+import {Receipts,Closures,ShiftPanel,Cash,Expense,ExpenseList,Shopping,Pause,TeamAdmin} from './Operations'
 import {Manner,Questions,Sheet,Plan} from './Grooming'
 import Reports from './Reports'
 import {WorkTablet} from './WorkTablet'
-import {options,pausedNow,preset,fits} from '../../supabase/functions/_shared/diary'
+import {Menu,ServiceFields,Preview} from './ServiceMenu'
+import {signedRequest} from './device'
+import {pausedNow,fits} from '../../supabase/functions/_shared/diary'
 import {openingSample,operator} from './runtime'
 import {useEffect,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
@@ -102,7 +104,7 @@ function Summary({v,s}:{v:Visit,s:Diary}){
  return <><div className="line"><Dog breed={v.breed}/><div><h3>{v.name} · {v.breed||v.size}</h3><p>{v.client} · {v.phone}</p></div></div>
  <div className="block stack"><b>{nice(v.date)} at {v.time} · {v.title}</b>
  {v.breakdown&&v.breakdown.length>1&&<details><summary>Service breakdown</summary>{v.breakdown.map((x,i)=><div key={i} className="between">{x.name}<b>{x.amount?money(x.amount):'Included'}</b></div>)}</details>}
- <p>{[v.cut,v.note].filter(Boolean).join(' · ')||'Discuss the cut at drop-off'}</p>
+ {(v.note||v.cut&&v.cut!==v.title&&v.cut!=='No cut')&&<p>{[v.cut===v.title||v.cut==='No cut'?'':v.cut,v.note].filter(Boolean).join(' · ')}</p>}
  {v.plan&&<p><b>Grooming plan </b>{v.plan==='-'?'No tasks selected':v.plan.replaceAll('|',', ')}</p>}
  <div className="traits"><Manner value={v.temper||v.behaviour}/>{(v.coat||v.coatReport)&&<span><b>Coat </b>{{Clear:'Tangle-free','Some knots':'Some tangles',Matted:'Matted areas',Unsure:'To check'}[v.coat||v.coatReport||'']||v.coat||v.coatReport}</span>}</div>
  {v.callback==='yes'&&<p className="warning">Customer requested a call about the cut</p>}
@@ -142,6 +144,8 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  const lastTap=useRef({id:'',at:0})
  const [gate,ask]=useState<{title:string,submit:(pin:string)=>void,cancel:()=>void}|null>(null)
  const access=useRef<{key:string,expiry:number,shift:string,name?:string,signature?:string}|null>(null)
+ const [ownerTab,tab]=useState<'diary'|'reports'>('diary')
+ const [menuSize,sizeMenu]=useState('Small')
  const [ownerToken,unlock]=useState(managementToken||'')
  const [interrupted,reviewSave]=useState(()=>!web&&!demo&&!!sessionStorage.getItem('diary-pending'))
  const owner=!!ownerToken
@@ -149,7 +153,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
 
 
  const [s,put]=useState<Diary|null>(()=>demo?fromCache():null)
- const [date,pick]=useState(day),[page,show]=useState(managementToken?'Owner':firstFloat?'Float':web?(location.pathname==='/book'?'Request appointment':'Website'):'')
+ const [date,pick]=useState(day),[page,show]=useState(firstFloat?'Float':web?(location.pathname==='/book'?'Request appointment':'Website'):'')
  const [id,select]=useState(''),[query,search]=useState(''),[error,warn]=useState(''),[offline,down]=useState(false)
  const [toast,say]=useState(''),[filter,filterBy]=useState('All'),[busy,wait]=useState(false),[now,tick]=useState(Date.now)
  const [when,move]=useState(date),[copy,write]=useState(''),[message,choose]=useState('Ready')
@@ -198,10 +202,11 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  }
  function close(){
   if(owner){
-   if(managementToken&&(page==='Owner area'||page==='Work tablet'))open('Owner')
+   if(managementToken&&['Owner area','Work tablet','Clients','Visit','Requests','Add booking','Notify','On duty'].includes(page))open(ownerTab==='reports'?'Owner':'')
+   else if(managementToken&&['Move','Discount','Extra','Refund','Quote','Collect'].includes(page))open('Visit',id)
    else if(managementToken&&page==='Staff codes'&&id==='tablet')open('Work tablet')
    else if(page==='Owner area')lock()
-   else if(page==='Service')open('Services')
+   else if(page==='Service'||page==='Preview')open('Services')
    else open('Owner area')
    return
   }
@@ -329,7 +334,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    const dataFields={...c.fields}
    const {pin,photo}=dataFields
    delete dataFields.pin;delete dataFields.photo
-   if(c.action==='Service')dataFields.included=Object.entries(dataFields).filter(([k])=>k.startsWith('include_')).map(([,x])=>x).join(',')
+   
    c={...c,fields:dataFields}
    if(demo){
     const commit=()=>{
@@ -346,18 +351,18 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
     next=navigator.locks?await navigator.locks.request(cache,commit):commit()
    }else{
     if(!web)sessionStorage.setItem('diary-pending',c.key)
-    const {data,error}=desk?await desk({command:c,rev:s.rev,pin,photo,bookingPass}):await supabase.functions.invoke('parlour',{headers:ownerToken?{Authorization:'Bearer '+ownerToken}:undefined,body:web?{mode:'web',command:c,token}:{mode:ownerToken?'owner':'staff',command:c,rev:s.rev,pin,photo,bookingPass}})
+    const {data,error}=managementToken&&['Collect','Reopen'].includes(c.action)?await signedRequest({command:c,rev:s.rev},managementToken):desk?await desk({command:c,rev:s.rev,pin,photo,bookingPass}):await supabase.functions.invoke('parlour',{headers:ownerToken?{Authorization:'Bearer '+ownerToken}:undefined,body:web?{mode:'web',command:c,token}:{mode:ownerToken?'owner':'staff',command:c,rev:s.rev,pin,photo,bookingPass}})
     if(!web&&!error&&data)sessionStorage.removeItem('diary-pending')
     if(epoch!==accessEpoch.current){say('Owner area locked. Verify the last change before repeating.');return false}
     if(error)throw Error('Save unconfirmed. Refresh and verify before repeating.')
-    if(data.locked)return false
+    if(data.locked){warn('Check the work tablet registration.');return false}
     if(data.conflict){if(data.state)put(data.state);throw Error('The diary changed. Check the latest details before retrying.')}
     if(data.message)throw Error(data.message)
     next=data.state
    }
    put(next);tick(Date.now())
    if(c.action==='Book')access.current=null
-   if(c.action==='Book'&&c.fields)selectDate(c.fields.date)
+   if(c.action==='Book'&&c.fields){selectDate(c.fields.date);tab('diary')}
    if(c.action==='Request')open('Request received')
    else if(c.action==='Move'&&v){
     const proposed=next.visits.find(x=>x.id===v.id)!
@@ -378,7 +383,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    else if(c.action==='Return')open('Cash-up')
    else if(['Review month','Reopen month'].includes(c.action))open('Owner')
    else if(c.action==='Option')open('Services')
-   else if(c.action==='Service')open('Services')
+   else if(c.action==='Service'){if(dataFields.size!=='All')sizeMenu(dataFields.size);open('Services')}
    else if(c.action==='Correct shift'||c.action==='Add missed shift')open('Owner')
    else close()
    base.current=next.rev
@@ -469,13 +474,14 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  {button('Closures','Closures','',<CalendarDays/>)}
 
  {button('Booking settings','Settings','',<Settings/>)}
- {till.closed&&button('Reopen till','Reopen')}
+ {till.closed&&(paired||demo)&&button('Reopen till','Reopen')}
  <details><summary>Change a charge or record a refund</summary><p>Choose a visit to apply a discount, add a charge or log money returned to a customer.</p><label>Find a visit<input value={query} onChange={e=>search(e.target.value)}/></label>{history(visits.filter(x=>x.status!=='Request'&&(query.trim()||x.date===today)&&[x.client,x.name,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)))}</details>
  {demo&&<button onClick={lock}><LogOut/>Lock management</button>}</>
  if(owner&&page==='Staff codes')return <TeamAdmin token={ownerToken} run={act} s={s}/>
  if(page==='Reset')return <><p>Replace the fictional data on this device. Choose where to start.</p><button onClick={()=>{localStorage.setItem(cache,JSON.stringify(openingSample()));location.reload()}}>Before opening</button><button onClick={()=>{localStorage.removeItem(cache);location.reload()}}>Busy day</button></>
  if(page==='Clients')return <><label>Search by client, phone, dog or breed<input autoFocus value={query} onChange={e=>search(e.target.value)} /></label>
  {peopleList.length?history(peopleList.filter((x,i,a)=>a.findIndex(y=>x.pet===y.pet)===i)):<p>No matches.</p>}{button('New booking','Add booking','',<Plus/>)}</>
+ if(page==='On duty')return count?s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(today)).map(x=><div className="between block" key={x.id}><b>{x.name}</b><span>Since {stamp(x.start).slice(-5)}</span></div>):<p>No one has clocked in today.</p>
  if(page==='Requests')return requests.length?requests.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(x=><button key={x.id} className="record requestLine" onClick={()=>open('Visit',x.id)}><span>{group(x).map(d=>d.name).join(' & ')}<small>{nice(x.date)} at {x.time}</small></span><b>{x.proposed?'Awaiting reply':'Review'}</b></button>):<p>No requests waiting.</p>
  if(page==='Closures'&&owner)return <Closures s={s} run={act}/>
  if(page==='Settings'&&owner)return form('Settings',<>
@@ -484,14 +490,9 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  <label>Minutes between arrival choices<input required type="number" min="5" max="120" name="interval" defaultValue={s.interval}/></label>
  <label>How many days ahead<input required type="number" min="1" max="365" name="advance" defaultValue={s.advance}/></label>
  <p>Staff approve requests. Holds expire after 24 hours or at the requested arrival time. Use the pause control in More for temporary delays.</p></>,'Save settings')
- if(page==='Price list'||page==='Services')return <Menu s={s} edit={owner} open={open}/>
- if(page==='Service'){
-  const z=s.services.find(x=>x.id===id)
-  return form('Service',<><label>Service<input name="name" required defaultValue={z?.name}/></label><Amount value={z?.price}/><label>Minutes<input type="number" required min={5} name="mins" defaultValue={z?.mins}/></label>
-  <label>Size<select name="size" defaultValue={z?.size}>{['All','Small','Medium','Large'].map(x=><option key={x}>{x}</option>)}</select></label>
-  <details><summary>Included in this price</summary>{options(s).map(x=><label className="tick" key={x.id}><input type="checkbox" name={'include_'+x.id} value={x.id} defaultChecked={!!z&&preset(s,z).includes(x.id)}/>{x.name}</label>)}</details>
-  <label className="tick"><input type="checkbox" name="active" value="yes" defaultChecked={z?.active??true}/>Available for bookings</label><p>Existing visits keep their agreed prices.</p></>,'Save service')
- }
+ if(page==='Price list'||page==='Services')return <Menu s={s} edit={owner} open={open} size={menuSize} setSize={sizeMenu}/>
+ if(page==='Preview')return <Preview s={s} size={menuSize}/>
+ if(page==='Service')return form('Service',<ServiceFields s={s} item={s.services.find(x=>x.id===id)} size={menuSize}/>,'Save service')
  if(kinds.includes(page))return form(page,<>{v&&<Summary s={s} v={v}/>}
  {page==='Close'&&<p>Expected cash {money(till.expected)}. Explain any difference below.</p>}
  {page!=='Reopen'&&<Amount label={page==='Close'?'Counted cash in rand':'Amount in rand'} value={page==='Payment'?balance:page==='Refund'&&balance<0?-balance:undefined}/>}
@@ -529,16 +530,17 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  {!owner&&(ready||v.status==='With driver')&&release(v)}
  {!owner&&(v.status==='Here'&&v.checked||ready&&!v.done)&&button('Record grooming details','Groom notes',id,<Scissors/>)}
  {!owner&&isActive&&delivery&&v.status==='Ready'&&balance>0&&button('Send with driver','Dispatch',id,<Truck/>)}
- {owner&&isActive&&(balance!==0||v.legacy)&&button('Handover exception','Collect',id)}
+ {owner&&(paired||demo)&&isActive&&(balance!==0||v.legacy)&&button('Handover exception','Collect',id)}
  {v.legacy&&owner&&v.status!=='Collected'&&button('Verify agreed price','Quote',id)}
  {!owner&&!request&&!ready&&v.status!=='With driver'&&!v.legacy&&balance>0&&button('Take payment · '+money(balance),'Payment',id,<Wallet/>)}
  {!owner&&family.length>1&&family.includes(v)&&button('Pay for '+family.length+' dogs together','Pay family',id)}
  {owner&&!request&&!v.legacy&&<details><summary>Discount, extra or refund</summary><div className="stack">{button('Discount','Discount',id)}{button('Extra charge','Extra',id)}{button('Refund','Refund',id)}</div></details>}
  <div className="two"><button onClick={()=>notify(v,ready?'Ready':'Question')}><MessageCircle/>Contact</button>{demo?<button onClick={()=>say('Phone calls disabled in practice')}><Phone/>Call</button>:<a className="btn" href={'tel:+'+tel(v.phone)}><Phone/>Call</a>}</div>
  {!owner&&(request||booked||isActive)&&button('Edit instructions & details','Edit',id)}
- {!owner&&(request||booked||v.status==='Expired')&&<>{button('Reschedule','Move',id)}{booked&&button('Cancel visit','Cancel',id)}
+ {(request||booked||v.status==='Expired')&&button('Reschedule','Move',id)}
+ {!owner&&<>{booked&&button('Cancel visit','Cancel',id)}
  {booked&&at(v.date,v.time)<=now&&button('Mark no-show','No show',id)}</>}
- {!owner&&v.status==='Collected'&&button('Book again','Add booking',id,<Plus/>)}
+ {v.status==='Collected'?button('Book again','Add booking',id,<Plus/>):previous[0]&&button('Book another visit','Add booking',previous[0].id,<Plus/>)}
  {previous.length>0&&<details><summary>Previous visits · {previous.length}</summary>{history(previous)}</details>}
  {!owner&&matches.length>0&&(request||booked||v.status==='Here')&&<details><summary>Possible match · check previous records</summary>
  {matches.map(x=><div key={x.id} className="stack"><Summary v={x} s={s}/><button onClick={()=>act('Link',{previous:x.id})}>Confirm same dog</button></div>)}</details>}
@@ -555,7 +557,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  if(page==='Checkout')return <Checkout v={v} s={s} run={act}/>
  if(page==='Groom notes')return form('Groom notes',<><Summary v={v} s={s}/><Work v={v} actor={actor} s={s}/></>,ready?'Save details':'Save and mark ready')
  if(page==='Notify'){
-  const action=v.status==='Here'&&['Ready','Soon'].includes(message)
+  const action=!owner&&v.status==='Here'&&['Ready','Soon'].includes(message)
   return <form className="stack" onSubmit={async e=>{
    e.preventDefault()
    const data=fields(e.currentTarget)
@@ -568,7 +570,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    if(send){if(demo)say('Practice only · no WhatsApp sent');else if(tab)tab.location.href=target;else location.assign(target)}
   }}>
   <Summary s={s} v={v}/>
-  {v.status==='Here'&&<div className="two"><button type="button" className={message==='Ready'?'selected':''} onClick={()=>notify(v)}>Ready now</button><button type="button" className={message==='Soon'?'selected':''} onClick={()=>notify(v,'Soon')}>In 20 minutes</button></div>}
+  {!owner&&v.status==='Here'&&<div className="two"><button type="button" className={message==='Ready'?'selected':''} onClick={()=>notify(v)}>Ready now</button><button type="button" className={message==='Soon'?'selected':''} onClick={()=>notify(v,'Soon')}>In 20 minutes</button></div>}
   {action&&message==='Ready'&&!v.checked&&<Work v={v} actor={actor} s={s}/>}
   <label>WhatsApp draft<textarea rows={4} required value={copy} onChange={e=>write(e.target.value)}/></label>
   <p>{demo?'Practice only. No messages leave this page.':'Opening WhatsApp shares the number and draft with WhatsApp. Check the recipient and leave out private details. You still need to send it.'}</p>
@@ -588,33 +590,36 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  const website=page==='Website'
  const closedDay=!s.hours[new Date(date+'T12:00Z').getUTCDay()]
  const protectedTimes=visits.filter(x=>x.original?.date===date&&x.proposed)
- const startScreen=!web&&!website&&(!!till.closed||opening||count===0)
- const big=!gate&&['Price list','Services','Owner','Add booking'].includes(page)
- const help={'Start shift':'Staff code',Receipts:'Find a receipt',Checkout:'Take payment','Groom notes':'Grooming details',Requests:'Booking requests','Owner area':'Management',Pause:paused?'Resume requests':'Pause requests',Expense:'Record expense',Arrive:'Check in',Collect:'Hand over',Soon:'Nearly ready',Close:'Close the till',Visit:v?.status==='Request'?'Booking request':'Visit details',Quote:'Verify agreed price',Move:'Reschedule',Dispatch:'Send with driver',Notify:'Contact customer',Float:'Opening float',Owner:'Monthly reports',Clock:'Clock in / out',Return:'Return change',Option:'Cut or extra',Settings:'Booking settings'} as Record<string,string>
- if(managementToken)return <>
- <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={page==='Owner'?error:''}
- actions={<>
+ const startScreen=!managementToken&&!web&&!website&&(!!till.closed||opening||count===0)
+ const big=!gate&&['Price list','Services','Preview','Owner','Add booking'].includes(page)
+ const help={Preview:'Customer preview',Service:'Service details',Services:'Services & prices','Start shift':'Staff code',Receipts:'Find a receipt',Checkout:'Take payment','Groom notes':'Grooming details',Requests:'Booking requests','Owner area':'Management',Pause:paused?'Resume requests':'Pause requests',Expense:'Record expense',Arrive:'Check in',Collect:'Hand over',Soon:'Nearly ready',Close:'Close the till',Visit:v?.status==='Request'?'Booking request':'Visit details',Quote:'Verify agreed price',Move:'Reschedule',Dispatch:'Send with driver',Notify:'Contact customer',Float:'Opening float',Owner:'Monthly reports',Clock:'Clock in / out',Return:'Return change',Option:'Cut or extra',Settings:'Booking settings'} as Record<string,string>
+ const ownerNav=<>
+ <nav aria-label="Owner">
+  <button disabled={busy} className={ownerTab==='diary'?'navOn':''} onClick={()=>{tab('diary');open();selectDate(today)}}><BookOpen/>Diary</button>
+  <button disabled={busy} className={ownerTab==='reports'?'navOn':''} onClick={()=>{tab('reports');open('Owner')}}><ChartColumn/>Monthly overview</button>
   <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Owner area')}><MenuIcon/>Manage</button>
-  <div className="line ownerActions">
-   <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Work tablet')}><Tablet/>Work tablet</button>
-   <button disabled={busy} className="lockOwner" onClick={lock} aria-label={paired?'Return to staff screen':'Sign out'}><LogOut/>{paired?'Staff screen':'Sign out'}</button>
-  </div>
- </>}/>
+ </nav>
+ <div className="line ownerActions">
+  <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Work tablet')}><Tablet/>Work tablet</button>
+  <button disabled={busy} className="lockOwner" onClick={lock} aria-label={paired?'Return to staff screen':'Sign out'}><LogOut/>{paired?'Staff screen':'Sign out'}</button>
+ </div></>
+ if(managementToken&&ownerTab==='reports')return <>
+ <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={page==='Owner'?error:''} actions={ownerNav}/>
  {page!=='Owner'&&<div className={'gp ownerOverlay'+(big?' wide':'')}>
  <Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={offline?'Connection lost. Totals may be out of date.':error}>
  {interrupted&&<p role="alert">Check the last interrupted save before repeating it.</p>}
  {renderPanel()}
  </Modal></div>}
  </>
- if(page==='Owner'&&owner)return <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={error}/>
+ if(page==='Owner'&&owner&&!managementToken)return <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={error}/>
  return <div className={'gp'+(big?' wide':'')} onPointerDown={()=>{if(!audio.ctx&&!web)try{audio.ctx=new AudioContext()}catch{/* optional */}}}>
  {interrupted&&<div role="alert" className="notice between">A save was interrupted. Check the latest records before repeating it.<button onClick={()=>{sessionStorage.removeItem('diary-pending');reviewSave(false)}}>Dismiss</button></div>}
- {(!startScreen||web||website)&&<header><div className="wrap top">{(web||website)&&<Brand/>}
+ {(!startScreen||web||website)&&<header><div className={managementToken?'wrap top reportNav':'wrap top'}>{managementToken?ownerNav:<>{(web||website)&&<Brand/>}
  {!web&&!website&&!closed&&<nav><button className="navOn" onClick={()=>{selectDate(today);close()}}><BookOpen/>Diary</button>
  {button('Clients','Clients','',<Users/>)}
 
  {button('More','More','',<Ellipsis/>)}</nav>}
- {website&&demo?<button onClick={()=>open()}>Back to diary</button>:!web&&!closed?<button className="teamCount" onClick={()=>open('Clock')}><Clock3/>Clock in / out</button>:null}
+ {website&&demo?<button onClick={()=>open()}>Back to diary</button>:!web&&!closed?<button className="teamCount" onClick={()=>open('Clock')}><Clock3/>Clock in / out</button>:null}</>}
  </div></header>}
  {error&&!page&&!gate&&<div role="alert" className="bad between">{error}<button onClick={()=>warn('')}>Dismiss</button></div>}
  {offline&&<div role="alert"  className="bad">Connection lost. Check the latest records before trying again.</div>}
@@ -644,13 +649,14 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  <PrivacyLink/>
  </main>:
  <main className="wrap journal" {...swipe}>
+ {managementToken&&<div className="ownerStrip"><button onClick={()=>open('On duty')}><Users/>{count} on duty</button>{button('Clients','Clients','',<Search/>)}</div>}
  <div className="between diaryHeading">
  <div className="dayTitle"><button aria-label="Previous day" onClick={()=>selectDate(plus(date,-1))}><ChevronLeft/></button>
  <h1><label>{nice(date,true)}{date.slice(0,4)!==today.slice(0,4)?' '+date.slice(0,4):''}<input aria-label="Diary date" type="date" value={date} onChange={e=>{if(e.target.value)selectDate(e.target.value)}} onClick={e=>{try{e.currentTarget.showPicker()}catch{/* Native date control */}}}/></label></h1>
  <button aria-label="Next day" onClick={()=>selectDate(plus(date,1))}><ChevronRight/></button></div>
  <div className="line controls">
  <RequestBell count={requests.length} open={()=>open('Requests')}/>
- {s.launchLocked?<span className="pausedWarning"><TriangleAlert/>Requests paused</span>:paused&&<button className="pausedWarning" aria-label="Online requests paused. Resume" onClick={()=>open('Pause')}><TriangleAlert/><span>Requests paused</span></button>}
+ {s.launchLocked||managementToken&&paused?<span className="pausedWarning" role="status" aria-label="Online requests paused"><TriangleAlert aria-hidden/><span>Requests paused</span></span>:paused&&<button className="pausedWarning" aria-label="Online requests paused. Resume" onClick={()=>open('Pause')}><TriangleAlert/><span>Requests paused</span></button>}
  {button('Add booking','Add booking','',<Plus/>,'primary')}</div></div>
 
  <div className="journalPage">
@@ -664,15 +670,15 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  <button className="visit" onClick={()=>open('Visit',x.id)}>
  <time>{x.date===date?x.time:nice(x.date)}</time>
  <div className="identity"><b>{x.name}</b><small>{x.breed||x.size}</small></div>
- <div className="service"><span>{x.title.replace(/^(Small|Medium|Large) dog /i,'').replace(/^full/,'Full')}</span>
+ <div className="service"><span>{x.title.replace(/^(Small|Medium|Large) dog /i,'').replace(/^full/,'Full')}{x.addOns?' + '+x.addOns.split('|').length:''}</span>
  <Manner compact value={x.temper||x.behaviour}/>{warn&&<small className="care"><TriangleAlert size={14}/>{careLabel(x.care)}</small>}</div>
  <span className={'status '+(here?'here':ready?'ready':booked?'booked':'')}>{ready&&<Check size={15}/>}{here?'In care':x.status}</span></button>
- {here?<div className="hereActions">{markReady(x)}<button className="notify" aria-label={'Notify '+x.name} onClick={()=>notify(x)}><MessageCircle size={17}/></button></div>:ready||x.status==='With driver'?release(x):booked&&x.date<=today?button('Check in','Arrive',x.id,null,'arrival'):button('Details','Visit',x.id)}
+  {managementToken?<button className={total(s,x).due>0?'owing':'viewOnly'} onClick={()=>open('Visit',x.id)}>{total(s,x).due>0?money(total(s,x).due)+' due':total(s,x).due<0?'Credit':'Details'}</button>:here?<div className="hereActions">{markReady(x)}<button className="notify" aria-label={'Notify '+x.name} onClick={()=>notify(x)}><MessageCircle size={17}/></button></div>:ready||x.status==='With driver'?release(x):booked&&x.date<=today?button('Check in','Arrive',x.id,null,'arrival'):button('Details','Visit',x.id)}
  </div>})}
  {!filtered.length&&!(filter==='All'&&protectedTimes.length)&&<div className="empty"><PawPrint/><h3>{filter==='All'?'No visits scheduled':'Nothing here yet'}</h3>{filter==='All'&&<p>Choose another day or add a booking.</p>}</div>}
  </section></div></main>}
  {gate&&<Modal key="pin" title="Staff code" noClose={gate.title==='Add booking'} close={gate.cancel} busy={busy} error={error}><StaffCode submit={gate.submit}/></Modal>}
- {page&&!website&&<Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={gate?'':error}>{renderPanel()}</Modal>}
+ {page&&!website&&page!=='Owner'&&<Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={gate?'':error}>{renderPanel()}</Modal>}
  {toast&&<div role="status" className="toast">{toast}{undo&&<button onClick={()=>{const x=visits.find(d=>d.id===undo.id);if(x)void quick('Undo status',x,undo.key)}} disabled={busy}>Undo</button>}</div>}
  </div>
 }

@@ -26,13 +26,13 @@ export async function deviceKey(create=false){
  return keyStore(pair)
 }
 
-export async function signedRequest(body:object){
+export async function signedRequest(body:object,ownerToken?:string){
  const pair=await deviceKey()
  if(!pair)throw Error('Register this tablet first.')
- const payload=JSON.stringify({...body,mode:'staff',at:Date.now(),nonce:crypto.randomUUID()})
+ const payload=JSON.stringify({...body,mode:ownerToken?'owner':'staff',at:Date.now(),nonce:crypto.randomUUID()})
  const bytes=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(payload))
  const signature=btoa(String.fromCharCode(...new Uint8Array(bytes)))
- return supabase.functions.invoke('parlour',{body:{payload,signature}})
+ return supabase.functions.invoke('parlour',{headers:ownerToken?{Authorization:'Bearer '+ownerToken}:undefined,body:{payload,signature}})
 }
 export function management(token:string,body:object){
  return supabase.functions.invoke('parlour',{headers:{Authorization:'Bearer '+token},body:{mode:'owner',...body}})

@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {Dog as Pup} from 'lucide-react'
 import type {Visit,Dog,Diary} from '../../supabase/functions/_shared/diary'
-import {options,preset} from '../../supabase/functions/_shared/diary'
+import {options,preset,planIds} from '../../supabase/functions/_shared/diary'
 
 const manners=['Friendly','Nervous','Caution','Unsure']
 const coats=['Clear','Some knots','Matted','Unsure']
@@ -16,10 +16,10 @@ export function Manner({value,compact=false}:{value?:string,compact?:boolean}){
  }
  return <span className={'manner '+kind}><Pup size={17}/>{value}</span>
 }
-export function Questions({dog,change,online=false}:{dog:Dog,online?:boolean,change?:(patch:Partial<Dog>)=>void}){
+export function Questions({dog,change,online=false,hasCoat=false}:{dog:Dog,hasCoat?:boolean,online?:boolean,change?:(patch:Partial<Dog>)=>void}){
  return <>
  <div className="two">
- {!online&&<label>Coat condition<select name="coatReport" value={change?dog.coatReport||'':undefined} defaultValue={change?undefined:dog.coatReport||''} required={!!change} onChange={e=>change?.({coatReport:e.target.value})}>
+ {!online&&!hasCoat&&<label>Coat condition<select name="coatReport" value={change?dog.coatReport||'':undefined} defaultValue={change?undefined:dog.coatReport||''} required={!!change} onChange={e=>change?.({coatReport:e.target.value})}>
  <option value="">Select coat condition</option>{coats.map((x,i)=><option key={x} value={x}>{texture[i]}</option>)}</select></label>}
  <label>How is your dog with grooming?<select name="behaviour" value={change?dog.behaviour||'':undefined} defaultValue={change?undefined:dog.behaviour||''} required={!!change} onChange={e=>change?.({behaviour:e.target.value})}><option value="">Select temperament</option>{manners.map((x,i)=><option value={x} key={x}>{language[i]}</option>)}</select></label>
  </div>
@@ -64,7 +64,8 @@ export function Plan({dog,s,change}:{dog:Dog,s:Diary,change?:(x:Partial<Dog>)=>v
  const [edited,set]=useState(dog.plan)
  if(!sv)return null
  const plan=change?dog.plan:edited
- const included=preset(s,sv,dog.cut)
+ const snapshot=(dog as Partial<Visit>).breakdown
+ const included=snapshot?all.filter(item=>snapshot.some(line=>line.name===item.name)).map(x=>x.id):planIds(s,dog)
  const selected=plan?plan.split('|').filter(x=>x!=='-'):all.filter(x=>included.includes(x.id)||x.name===dog.cut||dog.cut==='Typical breed groom'&&x.name==='Breed groom').map(x=>x.name)
  const save=(names:string[])=>{
   const value=names.join('|')||'-'

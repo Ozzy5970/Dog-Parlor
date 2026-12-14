@@ -1,23 +1,26 @@
-import type {Service} from '../../supabase/functions/_shared/diary'
-export const packages=[
- {name:'Summer cut',length:'Short',description:'A short, even clip all over, with tidy feet and a hygiene trim.'},
- {name:'Half length',length:'Medium',description:'Take off about half the length, keeping a soft, fuller coat.'},
- {name:'Trim & tidy',length:'Long',description:'Keep the length. Lightly scissor the ends and neaten the face, feet and under the tail.'},
- {name:'Typical breed groom',length:'Breed style',description:'Follow your dog’s breed shape and agree on the finish with the groomer.'}
-]
-export const singles=['Haircut','Wash & blow dry','Brush','Nail clipping'] as const
-const matches=[/hair\s*cut only|hair only|clip only|trim only/i,/wash.*(dry|brush)/i,/^brush( only| out)?$/i,/nail/i]
-export function selection(services:Service[],size:string,style:string,selected:string[]){
- const active=services.filter(s=>s.active&&(s.size===size||s.size==='All'||!s.size)).sort((a,b)=>Number(b.size===size)-Number(a.size===size))
- const parts=singles.filter(x=>selected.includes(x))
- const full=parts.length===singles.length
- const wash=parts.length===2&&parts.includes('Wash & blow dry')&&parts.includes('Brush')
- const cut=parts.includes('Haircut')?packages.find(x=>x.name===style)?.name||'Discuss with groomer':'No cut'
- const service=active.find(s=>{
-  if(full)return /full groom/i.test(s.name)
-  if(wash)return matches[1].test(s.name)
-  if(parts.length===1)return matches[singles.indexOf(parts[0])].test(s.name)
-  return parts.length>0&&s.name.toLowerCase()===parts.join(' + ').toLowerCase()
- })
- return {service:service?.id||'',cut}
+import type {Service,Dog} from '../../supabase/functions/_shared/diary'
+import {isPackage,menuFor,serviceIds,serviceSet} from '../../supabase/functions/_shared/diary.ts'
+
+// Preserve compatible choices on resize. Never substitute another package or drop a paid extra silently.
+export function selection(services:Service[],size:string,selected:Service[]):Partial<Dog>{
+ const available=menuFor(services,size)
+ const clear={size,plan:'',service:'',addOns:'',cut:''}
+ if(!selected.length)return clear
+ const items=selected.map(item=>available.find(x=>item.code?x.code===item.code:x.id===item.id))
+ if(items.some(x=>!x))return clear
+ const [first,...rest]=items as Service[]
+ try{
+  const {used}=serviceSet(available,items.map(x=>x!.id))
+  return {...clear,service:first.id,addOns:rest.map(x=>x.id).join('|'),
+   cut:isPackage(first)?first.name:used.has('hair')?'Discuss with groomer':'No cut'}
+ }catch{return clear}
+}
+export function currentSelection(services:Service[],dog:Dog){
+ const ids=serviceIds(dog)
+ if(!ids.length)return
+ try{
+  const chosen=serviceSet(menuFor(services,dog.size),ids)
+  if(isPackage(chosen.items[0])&&dog.cut!==chosen.items[0].name)return
+  return chosen
+ }catch{return}
 }

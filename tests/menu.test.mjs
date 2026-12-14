@@ -2,21 +2,74 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {stripTypeScriptTypes} from 'node:module'
-import {monthly,day,plus,report,total,stamp,at} from '../supabase/functions/_shared/diary.ts'
-import {selection,packages,singles} from '../src/diary/menu.ts'
+import {monthly,day,plus,report,total,stamp,at,apply,publicView,menuFor,serviceSet,serviceIds,starterMenu,quote,planIds,options,uid} from '../supabase/functions/_shared/diary.ts'
+import {selection,currentSelection} from '../src/diary/menu.ts'
 const moduleURL=new URL('../src/diary/sample.ts',import.meta.url)
 const src=stripTypeScriptTypes(readFileSync(moduleURL,'utf8')).replace('../../supabase/functions/_shared/diary',new URL('../supabase/functions/_shared/diary.ts',import.meta.url).href).replace('import.meta.env.VITE_REHEARSAL',"'yes'")
 const {seed,openingSample}=await import("data:text/javascript,"+encodeURIComponent(src))
 const s=seed()
-test('Each length maps to the selected size, without billing individual inclusions twice',()=>{
- for(const {name} of packages)for(const [i,size] of ['Small','Medium','Large'].entries()){
-  assert.deepEqual(selection(s.services,size,name,[...singles]),{service:String(i),cut:name})
+const menu=starterMenu()
+const by=(id)=>menu.find(x=>x.id===id)
+const owner={id:'admin',role:'owner',name:'Owner'}
+const tomorrow=plus(day(),1)
+const shop={...s,services:menu,visits:[],entries:[],shifts:[],requiresOpening:true,hours:Object.fromEntries(Array.from({length:7},(_,i)=>[i,['08:00','17:00']]))}
+const booking=(d,amount='35000')=>({action:'Book',key:uid(),dogs:[{name:'Ziggy',breed:'Mixed',care:'Unknown',note:'',behaviour:'Friendly',coatReport:'Clear',pet:'',...d}],fields:{date:tomorrow,time:'08:00',client:'Demo client',phone:'0000000000',transport:'None',estimate:amount}})
+const serviceEdit=(x,fields={})=>({action:'Service',key:uid(),id:x.id,fields:{name:x.name,description:x.description,size:x.size,mins:String(x.mins),price:String(x.price/100),active:'yes',includes:x.includes.join(','),...fields}})
+test('Four packages and six individual options per size, priced once on both channels',()=>{
+ for(const size of ['Small','Medium','Large']){
+  const list=menuFor(menu,size)
+  assert.equal(list.length,10)
+  for(const x of list){
+   const d=selection(menu,size,[x])
+   const q=currentSelection(menu,d)
+   assert.equal(q.price,x.price)
+   assert.equal(q.mins,x.mins)
+   const cmd=booking(d,String(x.price))
+   const visit=apply(shop,owner,cmd).visits[0]
+   const web=apply(shop,{role:'public',name:'Web',id:''},{...cmd,action:'Request'}).visits[0]
+   assert.equal(web.price,visit.price)
+   assert.equal(web.mins,visit.mins)
+   assert.equal(web.status,'Request')
+   assert.equal(visit.breakdown.reduce((n,b)=>n+b.amount,0),x.price)
+   if(x.includes.includes('hair')){
+    const plan=options(shop).filter(t=>planIds(shop,d).includes(t.id)).map(t=>t.name)
+    for(const task of ['Wash & blow dry','Brush','Nails','Clean ears'])assert.ok(plan.includes(task))
+    assert.ok(!plan.includes('Glands'))
+   }
+  }
  }
- assert.deepEqual(selection(s.services,'Medium','Summer cut',['Nail clipping']),{service:'4',cut:'No cut'})
- assert.equal(selection(s.services,'Medium','',['Haircut']).service,'6')
- assert.equal(selection(s.services,'Small','',['Wash & blow dry','Brush']).service,'3')
- assert.equal(selection(s.services,'Small','',['Brush','Nail clipping']).service,'')
- assert.equal(selection(s.services.filter(x=>x.name!=='Haircut only'),'Medium','',['Haircut']).service,'')
+})
+test('Menus follow size, never silently drop extras, and block duplicates or ineligible combinations',()=>{
+ const d=selection(menu,'Medium',[by('summer-small'),by('glands-all')])
+ assert.deepEqual(serviceIds(d),['summer-medium','glands-all'])
+ assert.equal(currentSelection(menu,d).price,54000)
+ assert.equal(currentSelection(menu,d).mins,135)
+ assert.equal(selection(menu.filter(x=>x.id!=='summer-large'),'Large',[by('summer-small')]).service,'')
+ for(const ids of [['summer-small','nails-all'],['hair-small','summer-small'],['wash-large','brush-large'],['wash-small','hair-large'],['ears-all','ears-all'],['missing']])assert.throws(()=>serviceSet(menu,ids))
+ const combo=selection(menu,'Medium',[by('wash-medium'),by('nails-all')])
+ assert.equal(quote(shop,by('wash-medium'),combo).price,31000)
+ assert.throws(()=>apply(shop,owner,booking({...d,size:'Small'},'54000')))
+ assert.throws(()=>apply(shop,owner,booking(d)))
+ assert.throws(()=>apply(shop,owner,booking({...d,addOns:'nails-all'},'53000')))
+})
+test('Edits change future estimates and descriptions while previous amounts and timings stay fixed',()=>{
+ const old=by('summer-small'),pick=selection(menu,'Small',[old])
+ const before=apply(shop,owner,booking(pick))
+ const changed=apply(before,owner,serviceEdit(old,{name:'Short groom',description:'Very short',price:'395,50',mins:'100',includes:'hair,wash,brush,nails'}))
+ assert.equal(changed.visits[0].price,35000)
+ assert.equal(changed.visits[0].title,'Summer cut')
+ assert.equal(changed.visits[0].mins,90)
+ assert.ok(changed.visits[0].breakdown.some(x=>x.name==='Clean ears'))
+ const updated=publicView(changed).services.find(x=>x.code==='summer')
+ assert.equal(updated.description,'Very short')
+ assert.equal(updated.name,'Short groom')
+ assert.equal(updated.price,39550)
+ assert.equal(updated.mins,100)
+ assert.ok(!updated.includes.includes('ears'))
+ assert.throws(()=>apply(changed,owner,booking(pick)),/Prices changed/)
+ assert.throws(()=>apply(shop,owner,serviceEdit(old,{includes:'hair,wash'})))
+ assert.throws(()=>apply(shop,{role:'staff'},serviceEdit(old)))
+ assert.ok(publicView({...changed,launchLocked:true}).services.every(x=>x.price===0))
 })
 test('Fresh data spans two months with reconcilable sales and explained cash differences',()=>{
  const last=plus(day().slice(0,7)+'-01',-1).slice(0,7),current=day().slice(0,7)

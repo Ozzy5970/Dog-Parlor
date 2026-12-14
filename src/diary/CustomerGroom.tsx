@@ -1,48 +1,73 @@
 import {CheckCircle2,Scissors} from 'lucide-react'
-import type {Diary,Dog} from '../../supabase/functions/_shared/diary'
-import {money} from '../../supabase/functions/_shared/diary'
-import {packages,selection,singles} from './menu'
+import type {Diary,Dog,Service} from '../../supabase/functions/_shared/diary'
+import {money,styles,styleLabel,sizes,menuFor,isPackage} from '../../supabase/functions/_shared/diary'
+import {currentSelection,selection} from './menu'
 import './customer.css'
-export type Preference={style:string,items:string[]}
-export function CustomerGroom({s,dog,choice,change}:{s:Diary,dog:Dog,choice:Preference,change:(patch:Partial<Dog>,choice:Preference)=>void}){
- const {style,items}=choice
- const ready=dog.breed.trim()&&dog.size&&dog.coatReport
- const service=s.services.find(x=>x.id===dog.service)
- function choose(style:string,items:string[],size=dog.size){
-  change({size,...selection(s.services,size,style,items)},{style,items})
+
+type Change=(patch:Partial<Dog>)=>void
+export function DogSizes({s,dog,change}:{s:Diary,dog:Dog,change:Change}){
+ const selected=currentSelection(s.services,dog)?.items||[]
+ return <fieldset><legend>Dog size</legend><div className="dogSizes">
+ {sizes.map(size=><button type="button" key={size} aria-pressed={size===dog.size} onClick={()=>{
+  if(size!==dog.size)change(selection(s.services,size,selected))
+ }}>{size}</button>)}</div></fieldset>
+}
+export function ServicePicker({s,dog,change}:{s:Diary,dog:Dog,change:Change}){
+ const menu=menuFor(s.services,dog.size)
+ const packages=menu.filter(isPackage)
+ const singles=menu.filter(x=>!isPackage(x))
+ const chosen=currentSelection(s.services,dog)
+ const items=chosen?.items||[]
+ const main=items.find(isPackage)
+ const covered=new Set(items.flatMap(x=>x.includes||[]))
+ const label=(code:string)=>s.services.find(x=>x.code===code&&[dog.size,'All'].includes(x.size))?.name||({wash:'Wash & blow dry',brush:'Brush out',nails:'Nail trim',ears:'Ear cleaning',glands:'Gland care'} as Record<string,string>)[code]||code
+ function choose(next:Service[]){change(selection(s.services,dog.size,next))}
+ function toggle(single:Service){
+  if(items.includes(single)){choose(items.filter(x=>x!==single));return}
+  choose([...items.filter(x=>!single.includes?.includes(x.code||'')),single])
  }
- function toggle(item:string){
-  let next=items.includes(item)?items.filter(x=>x!==item):[...items,item]
-  if(item==='Wash & blow dry'){
-   if(next.includes(item)&&!next.includes('Brush'))next.push('Brush')
-   if(!next.includes(item))next=next.filter(x=>x!=='Brush')
-  }
-  if(item==='Brush'&&!next.includes(item))next=next.filter(x=>x!=='Wash & blow dry')
-  choose(next.includes('Haircut')?style:'',next)
- }
- return <div className="customerGroom stack">
+ return <>
+ {packages.length>0&&<section><h2><Scissors size={20}/>Grooming packages</h2>
+ <div className="cutGrid">{packages.map(x=>{
+  const active=x===main
+  return <button key={x.id} type="button" aria-pressed={active} onClick={()=>{
+   if(active){choose(items.filter(y=>y!==x));return}
+   // Keep explicit extras when changing style, except those included in the new package.
+   choose([x,...items.filter(y=>!isPackage(y)&&!x.includes?.includes(y.code!)&&!y.includes?.some(k=>x.includes?.includes(k)))])
+  }}>
+   <span className="length">{styleLabel[styles.indexOf(x.code!)]}{active&&<CheckCircle2 size={18}/>}</span>
+   <strong>{x.name}</strong><b className="packageCost">{money(x.price)}</b><span>{x.description}</span>
+  </button>
+ })}</div></section>}
+ <section><div className="between"><h2>Individual services</h2>{items.length>0&&<button type="button" className="clearChoices" onClick={()=>choose([])}>Clear all</button>}</div>
+ {main?<p>Included in {main.name} · {main.includes?.map(k=>k==='hair'?'Haircut':label(k)).join(', ')}</p>:<p>Choose any combination. A wash includes brushing.</p>}
+ <div className="partGrid">{singles.map(item=>{
+  const included=covered.has(item.code!)
+  const checked=included||items.includes(item)
+  const overlap=!included&&item.includes?.some(k=>main?.includes?.includes(k))
+  return <label key={item.id} className={'tick partChoice'+(checked?' picked':'')}>
+   <input type="checkbox" disabled={included||overlap} checked={checked} onChange={()=>toggle(item)}/>
+   <span>{included&&item.code==='hair'?'Haircut':item.name}{item.description&&!included&&<small>{item.description}</small>}</span>
+   <b>{included?'Included':overlap?'Overlaps':money(item.price)}</b>
+  </label>
+ })}</div></section>
+ {!menu.length&&<p role="alert">No services available for this size.</p>}
+ {chosen&&<div className="summaryGroom between" aria-live="polite">
+  <div><b>{dog.size} dog</b><p>{items.map(x=>x.name).join(' + ')}</p><small>{chosen.mins} min</small></div>
+  <strong>{money(chosen.price)}</strong>
+ </div>}
+ </>
+}
+
+export function CustomerGroom({s,dog,change,web}:{s:Diary,dog:Dog,change:Change,web:boolean}){
+ return <div className={'customerGroom stack'+(web?'':' workGroom')}>
   <div className="two">
-   <label>Breed<input autoComplete="off" required maxLength={70} value={dog.breed} onChange={e=>change({breed:e.target.value},choice)} placeholder="Breed or mixed breed"/></label>
-   <label>Coat condition<select required value={dog.coatReport||''} onChange={e=>change({coatReport:e.target.value},choice)}>
+   <label>Breed<input autoComplete="off" required maxLength={70} value={dog.breed} onChange={e=>change({breed:e.target.value})} placeholder="Breed or mixed breed"/></label>
+   <label>Coat condition<select required value={dog.coatReport||''} onChange={e=>change({coatReport:e.target.value})}>
     <option value="">Choose coat condition</option><option value="Clear">Tangle-free</option><option value="Some knots">Some knots</option><option value="Matted">Matted areas</option><option value="Unsure">Not sure</option>
    </select></label>
   </div>
-  <fieldset><legend>Dog size</legend><div className="dogSizes">
-  {['Small','Medium','Large'].map(size=><button type="button" key={size} aria-pressed={size===dog.size} onClick={()=>choose(style,items,size)}>{size}</button>)}</div></fieldset>
-  {ready&&<>
-   <section><h2><Scissors size={20}/>Full groom</h2>
-   <p>Choose a style to include a haircut, wash, blow dry, brush and nail trim.</p>
-   <div className="cutGrid">{packages.map(x=><button key={x.name} type="button" aria-pressed={style===x.name&&items.length===singles.length} onClick={()=>choose(x.name,[...singles])}>
-    <span className="length">{x.length}{style===x.name&&items.length===singles.length&&<CheckCircle2 size={18}/>}</span>
-    <strong>{x.name}</strong><span>{x.description}</span>
-   </button>)}</div></section>
-   <section><div className="between"><h2>Individual services</h2>{items.length>0&&<button type="button" className="clearChoices" onClick={()=>choose('',[])}>Clear all</button>}</div>
-   <p>Tick just what you need. A wash includes brushing.</p>
-   <div className="partGrid">{singles.map(item=><label key={item} className="tick"><input type="checkbox" checked={items.includes(item)} onChange={()=>toggle(item)}/>{item}</label>)}</div></section>
-   {items.length>0&&<div className="summaryGroom" aria-live="polite">
-    <b>{dog.size} dog{style?' · '+style:''}</b><p>{items.join(' + ')}</p>
-    {service?<strong>{money(service.price)}</strong>:<p role="status">Please contact reception for this combination. It has no confirmed price yet.</p>}
-   </div>}
-  </>}
+  <DogSizes s={s} dog={dog} change={change}/>
+  {dog.breed.trim()&&dog.size&&dog.coatReport&&<ServicePicker s={s} dog={dog} change={change}/>}
  </div>
 }

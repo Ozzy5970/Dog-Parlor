@@ -17,3 +17,23 @@
 .gp .publicDog {border-bottom:1px solid #e1e5ec;padding-bottom:20px}
 @media(max-width:580px){.gp .cutGrid,.gp .partGrid{grid-template-columns:1fr;gap:8px}.gp .cutGrid button{padding:13px}.gp .partGrid label.tick{min-height:42px}}
 .gp.publicForm .customerGroom h2{font-family:inherit;letter-spacing:-.02em}.gp.publicForm .customerGroom section{padding-top:6px}.gp.publicForm>.customerGroom{margin-top:16px}
+.gp .cutGrid .packageCost{display:block;margin-top:3px;font-size:1rem;color:#263649}
+.gp .partGrid .partChoice{border:1px solid #e2e6ea;border-radius:13px;padding:12px;background:white;cursor:pointer;font-weight:650;line-height:1.3}
+.gp .partChoice input{flex:none;width:19px;height:19px}
+.gp .partChoice b{margin-left:auto;font-size:.85rem;white-space:nowrap}
+.gp .partChoice small{font-size:.8rem;line-height:1.35}
+.gp .partChoice.picked{background:#fff4f5;border-color:#f2b4bc}
+.gp .partChoice:has(input:disabled){cursor:default}
+.gp .workGroom button[aria-pressed=true],.gp .workGroom .partChoice.picked{background:#e9f6f0;border-color:#227458;box-shadow:none}
+.gp .workGroom input{accent-color:#227458}
+.gp .workGroom .cutGrid .length,.gp .workGroom h2 svg,.gp .workGroom button.clearChoices{color:#216349}
+.gp .workGroom .cutGrid button{padding:13px}
+.gp .workGroom .partChoice small{display:none}
+.gp .workGroom .partChoice{font-size:.9rem;padding:10px}
+.gp .workGroom .summaryGroom{background:#f1f5ef}
+.gp .summaryGroom strong{font-size:1.25rem;white-space:nowrap}
+.gp .partGrid,.gp .cutGrid{container-type:inline-size}
+@container (width < 540px){.gp .partGrid .partChoice,.gp .cutGrid button{grid-column:1/-1}}
+.gp .menuItem{width:100%;display:flex;align-items:center;gap:12px;text-align:left}
+.gp .menuItem span{flex:1;min-width:0;overflow-wrap:anywhere}
+.gp .menuItem strong{white-space:nowrap}

@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.106.1'
-import {apply,instant,total,report,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
+import {apply,instant,serviceSet,total,report,changes,day,plus,slots,staffView,stamp} from '../_shared/diary.ts'
 import type {Actor,Diary} from '../_shared/diary.ts'
 
 const app='https://app.groomersdogparlour.co.za'
@@ -23,7 +23,8 @@ Deno.serve(async req=>{
   const payload=signed?JSON.parse(envelope.payload):envelope
   const {deviceAction,mode,command,rev,token,date,services,pin,employee,receipt,photo,beginBooking,bookingPass,unlock,pass,status}=payload
   const publicRequest=mode==='web'
-  if(!['web','staff','owner'].includes(mode)||signed!==(mode==='staff')||publicRequest===(origin===app))return fail('No access.')
+  const onSiteOwner=mode==='owner'&&['Collect','Reopen'].includes(command?.action)
+  if(!['web','staff','owner'].includes(mode)||signed!==(mode==='staff'||onSiteOwner)||publicRequest===(origin===app))return fail('No access.')
   if(deviceAction&&mode!=='owner'||(unlock||status)&&mode!=='staff'||payload.pairTablet)return fail('No access.')
   if(command&&(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(command.key)||typeof command.key!=='string'||typeof command.action!=='string'))return fail('Invalid request.')
   if(publicRequest){
@@ -66,7 +67,7 @@ Deno.serve(async req=>{
    if(deviceAction)return respond({ok:true,registration:operation==='check'&&config.tablet?device:null,paired:config.paired})
    actor={id:user.id,name:profile.full_name||profile.email,role:'owner'}
   }
-  if(mode==='staff'){
+  if(mode==='staff'||onSiteOwner){
    const denied=()=>respond({locked:true,message:'Check the tablet registration.'})
    if(!config.tablet||!Number.isSafeInteger(payload.at)||Math.abs(Date.now()-payload.at)>90000||
      typeof payload.nonce!=='string'||typeof envelope.signature!=='string'||envelope.signature.length!==88)return denied()
@@ -75,9 +76,9 @@ Deno.serve(async req=>{
    if(!valid)return denied()
    const once=await db.rpc('diary_nonce',{b:business,device_id:device,challenge:payload.nonce})
    if(once.error||once.data!==true)return denied()
-   actor={id:device,role:'staff',name:'Work tablet'}
+   if(!onSiteOwner)actor={id:device,role:'staff',name:'Work tablet'}
   }
-  const managementActions=['Settings','Option','Service','Block','Unblock','Reopen','Remove employee',
+  const managementActions=['Book','Accept','Move','Withdraw proposal','Settings','Option','Service','Block','Unblock','Reopen','Remove employee',
    'Review month','Reopen month','Correct shift','Add missed shift','Refund','Discount','Extra','Quote','Collect']
   if(actor.role==='owner'&&(beginBooking||command&&(!managementActions.includes(command.action)||
    command.action==='Collect'&&(command.fields?.settle||!command.fields?.reason?.trim()))))return fail('Use the staff diary for this action.')
@@ -168,7 +169,10 @@ Deno.serve(async req=>{
   }
   if(web&&date&&!command){
    if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Array.isArray(services)||!services.length||services.length>5||date<day()||date>plus(day(),s.advance))return fail('Check your date and services.')
-   const lens=services.map(id=>s.services.find(x=>x.active&&x.id===id)?.mins)
+   const lens=services.map(group=>{
+    if(typeof group!=='string'||group.length>650)return 0
+    try{return serviceSet(s.services,group.split('|')).mins}catch{return 0}
+   })
    return respond({times:lens.every(Boolean)?slots(s,date,lens,true,Date.now()):[]})
   }
   if(!command||data.seen)return await view(s)
@@ -183,6 +187,7 @@ Deno.serve(async req=>{
   }
   let next:Diary
   try{next=apply(s,actor,command)}catch(e){
+   if(web&&e instanceof Error&&e.message.startsWith('Prices changed.'))return fail('Prices changed. Refresh this page to review the new prices.')
    return fail(e instanceof Error&&e.constructor===Error&&!web?e.message:'Please check your details and choose an available time.')
   }
   const path=file?business+'/'+command.fields.receipt+'.jpg':''

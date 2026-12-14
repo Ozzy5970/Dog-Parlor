@@ -168,7 +168,7 @@ test('Tablet shortcuts need an open day and cannot bypass payment or access mana
  }finally{dbState=before}
 })
 test('Management login cannot replace the owner’s personal staff code on the floor',async()=>{
- for(const action of ['Book','Clock','Checkout','Payment','Pay family','Hand over','Mark ready']){
+ for(const action of ['Clock','Checkout','Payment','Pay family','Hand over','Mark ready','Arrive','Float','Close','Dispatch','Expense']){
   const result=await send({mode:'owner',command:{action,key:uid()},rev:dbState.rev},'owner')
   assert.match(result.message,/staff diary/)
  }
@@ -264,4 +264,52 @@ test('Pair once, reject replay and tampering, lock immediately on revocation',as
  assert.ok((await send({deviceAction:'revoke',registration:runtime.device},'owner')).ok)
  assert.ok((await send({},'staff')).locked)
  dbState=before
+})
+
+test('Remote owner can schedule before opening, without clock-in or till access',async()=>{
+ const before=dbState
+ try{
+  dbState={...s,requiresOpening:true,launchLocked:true}
+  const command={...req(),action:'Book'}
+  const saved=await send({command,rev:0},'owner')
+  assert.equal(saved.state.visits[0].status,'Booked')
+  assert.equal(saved.state.events.at(-1).staff,'owner')
+  assert.equal(saved.state.shifts.length+saved.state.entries.length,0)
+  const id=saved.state.visits[0].id
+  const propose={key:uid(),action:'Move',id,fields:{date,time:'10:00'}}
+  assert.ok((await send({command:propose,rev:0},'owner')).conflict)
+  const proposal=await send({command:propose,rev:1},'owner')
+  assert.equal(proposal.state.visits[0].proposed,true)
+  const accept={action:'Accept',id,key:uid()}
+  const moved=await send({command:accept,rev:2},'owner')
+  assert.equal(moved.state.visits[0].time,'10:00')
+  assert.equal(moved.state.visits[0].status,'Booked')
+  assert.equal((await send({command:accept,rev:2},'owner')).state.rev,3)
+  for(const action of ['Collect','Reopen'])assert.ok((await send({command:{id,action,key:uid(),fields:{reason:'test'}},rev:3},'owner')).message)
+  assert.equal(dbState.rev,3)
+ }finally{dbState=before}
+})
+test('Public time choices include the extra minutes and ignore unavailable combinations',async()=>{
+ const before=dbState
+ try{
+  const {starterMenu}=await import('../supabase/functions/_shared/diary.ts')
+  dbState={...s,services:starterMenu(),interval:15}
+  const choices=async code=>(await send({mode:'web',date,services:[code]})).times
+  assert.ok((await choices('summer-medium')).includes('15:00'))
+  assert.equal((await choices('summer-medium|glands-all')).at(-1),'14:45')
+  assert.deepEqual(await choices('summer-medium|nails-all'),[])
+  assert.deepEqual(await choices('summer-medium|hair-small'),[])
+  const c=req()
+  Object.assign(c.dogs[0],{size:'Medium',service:'summer-medium',cut:'Summer cut',coatReport:'Clear',behaviour:'Nervous',addOns:'glands-all'})
+  Object.assign(c.fields,{estimate:'54000',time:'15:00'})
+  assert.ok((await send({mode:'web',command:c,token:'valid'})).message)
+  assert.equal(dbState.visits.length,0)
+  c.fields.time='14:45'
+  const result=await send({mode:'web',command:c,token:'valid'})
+  assert.deepEqual(result.state.visits,[])
+  assert.equal(dbState.visits[0].price,54000)
+  assert.equal(dbState.visits[0].mins,135)
+  const accept={action:'Accept',id:dbState.visits[0].id,key:uid()}
+  assert.equal((await send({command:accept,rev:1},'owner')).state.visits[0].status,'Booked')
+ }finally{dbState=before}
 })

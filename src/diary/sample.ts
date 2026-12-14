@@ -1,4 +1,4 @@
-import {day,plus,at,uid,local,report,quote} from '../../supabase/functions/_shared/diary'
+import {day,plus,at,uid,local,report,quote,starterMenu} from '../../supabase/functions/_shared/diary'
 import type {Diary,Visit,Actor} from '../../supabase/functions/_shared/diary'
 export const demo=import.meta.env.VITE_REHEARSAL==='yes'
 export const guest:Actor={id:'web',name:'Online',role:'public'}
@@ -29,7 +29,7 @@ export function operator(code:string){
  if(!person)throw Error('Incorrect code.')
  return {id:person.id,name:person.name,role:'staff' as const}
 }
-export const cache='groomers:rehearsal:v10'
+export const cache='groomers:rehearsal:v11'
 export function seed():Diary{
  const d=day(),tomorrow=plus(d,new Date(d).getUTCDay()===6?2:1)
  const hours=['08:00','17:00']
@@ -134,6 +134,8 @@ export function seed():Diary{
  s.entries.sort((a,b)=>a.at.localeCompare(b.at))
  s.shifts.push({id:uid(),staff:'b',name:'Mia Peters',start:new Date(at(d,local().slice(-5)<'07:45'?local().slice(-5):'07:45')).toISOString()})
  for(const entry of s.entries)entry.staff??='b'
+ // Keep past examples at their original amounts. New sample visits use the editable menu.
+ s.services=[...starterMenu(),...s.services.map(x=>({...x,active:false,archived:true}))]
  return s
 }
 export function openingSample(){
@@ -149,7 +151,7 @@ export function openingSample(){
 export function fromCache():Diary{
  // Remove only earlier fictional caches, never a login or an unrelated key.
  for(const k of Object.keys(localStorage)){
-  if((/^groomers:rehearsal:v[0-9]+$/.test(k)&&Number(k.split(':v')[1])<10)||
+  if((/^groomers:rehearsal:v[0-9]+$/.test(k)&&Number(k.split(':v')[1])<11)||
      (/^groomers:practice:staff:v[0-9]+$/.test(k)&&Number(k.split(':v')[1])<6))localStorage.removeItem(k)
  }
  const current=localStorage.getItem(cache)

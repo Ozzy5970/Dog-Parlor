@@ -1,8 +1,8 @@
 // Canonical rules for the private rehearsal and the authenticated Edge handler.
 // Store integer cents, local appointment dates and UTC audit timestamps.
 export type Actor={id:string,name:string,role:'owner'|'staff'|'public'}
-export type Service={included?:string[],id:string,name:string,price:number,mins:number,active:boolean,size:string}
-export type Dog={plan?:string,coatReport?:string,behaviour?:string,callback?:string,extras?:string,name:string,breed:string,size:string,cut:string,note:string,care:string,service:string,pet:string}
+export type Service={code?:string,description?:string,includes?:string[],archived?:boolean,included?:string[],id:string,name:string,price:number,mins:number,active:boolean,size:string}
+export type Dog={addOns?:string,plan?:string,coatReport?:string,behaviour?:string,callback?:string,extras?:string,name:string,breed:string,size:string,cut:string,note:string,care:string,service:string,pet:string}
 export type Visit=Dog & {
  quick?:{key:string,action:string,at:string},
  breakdown?:{name:string,amount:number}[],proposed?:boolean,original?:{date:string,time:string},id:string,group:string,client:string,phone:string,email:string,address:string,transport:string,
@@ -54,7 +54,77 @@ export const pausedNow=(s:Diary,now=Date.now())=>!!s.launchLocked||s.paused&&(!s
 export function options(s:Diary):Option[]{
  return s.options??['Trim & tidy','Body clip','Trim feet','Trim face','Clean under tail','Clean shave face','Shave tummy','Scissor cut all over','Blade #3','Blade 3/4','Blade #4','Blade #5','Blade #7','Summer cut','Puffy legs','Breed groom','Thin out','Wash & blow dry','Brush','Dip','Special shampoo','Nails','Glands','Clean ears','Discuss cut'].map((name,i)=>({name,id:'opt'+i,price:null}))
 }
+// Codes are stable across sizes and display-name edits. Prices are in cents.
+export const styles=['summer','tidy','trim','breed']
+export const styleLabel=['Short coat','Medium length','Keep length','Breed specific']
+export const sizes=['Small','Medium','Large']
+export function starterMenu():Service[]{
+ const rows:Service[]=[]
+ function add(code:string,name:string,description:string,prices:number[],minutes:number[],includes:string[]=[]){
+  prices.forEach((price,i)=>{
+   const size=prices.length===1?'All':sizes[i]
+   rows.push({code,id:code+'-'+size.toLowerCase(),name,size,description,price:price*100,mins:minutes[i],active:true,includes})
+  })
+ }
+ const full=['hair','wash','brush','nails','ears']
+ add('summer','Summer cut','A short, even clip all over with tidy feet and a hygiene trim.',[350,450,550],[90,120,150],full)
+ add('tidy','Neat & tidy','Take some length off the body and shape the face and feet for a softer finish.',[320,410,500],[85,110,140],full)
+ add('trim','Light trim','Keep the length. Scissor the ends and tidy the face, feet and under the tail.',[290,370,460],[75,95,120],full)
+ add('breed','Breed style','Follow your dog’s breed shape and agree on the finish with the groomer.',[400,510,640],[105,135,165],full)
+ add('hair','Haircut only','Cut and shape only. Tell us the length you prefer in the notes.',[210,285,350],[50,70,95])
+ add('wash','Wash & blow dry','A bath, blow dry and brush.',[180,230,290],[45,60,75],['brush'])
+ add('brush','Brush out','A gentle brush through the coat.',[80,110,140],[15,25,35])
+ add('nails','Nail trim','Trim the nails.',[80],[15])
+ add('ears','Ear cleaning','Clean the outer ears.',[50],[10])
+ add('glands','Gland care','By request, subject to the groomer’s assessment.',[90],[15])
+ return rows
+}
+export const isPackage=(service:Service)=>styles.includes(service.code||'')
+export function menuFor(services:Service[],size:string,hidden=false){
+ return services.filter(x=>(hidden||x.active)&&(!x.size||x.size==='All'||x.size===size)&&!x.archived)
+}
+export function serviceSet(services:Service[],ids:string[]){
+ demand(ids.length>=1&&ids.length<=12&&new Set(ids).size===ids.length,'Check your service selection.')
+ const used=new Set<string>()
+ const items=ids.map((id,i)=>{
+  const x=services.find(y=>y.active&&!y.archived&&y.id===id)
+  demand(x&&(!i||!isPackage(x)),'Choose an available service.')
+  for(const key of [x.code||x.id,...x.includes||[]]){
+   demand(!used.has(key),'This service is already included.')
+   used.add(key)
+  }
+  return x
+ })
+ demand(items.length===1||items.every(x=>x.code),'Choose one service.')
+ demand(new Set(items.map(x=>x.size).filter(x=>x&&x!=='All')).size<=1,'Check the dog size and service.')
+ const mins=items.reduce((n,x)=>n+x.mins,0)
+ const price=items.reduce((n,x)=>n+x.price,0)
+ return {items,used,mins,price}
+}
+export function serviceIds(d:Pick<Dog,'service'|'addOns'>){
+ return d.service?[d.service,...(d.addOns?d.addOns.split('|'):[])]:[]
+}
+export function planIds(s:Diary,d:Dog){
+ return [...new Set(serviceIds(d).flatMap(id=>{
+  const item=s.services.find(x=>x.id===id)
+  return item?preset(s,item,d.cut):[]
+ }))]
+}
+function taskNames(sv:Service){
+ const tasks:Record<string,string[]>={
+  summer:['Summer cut','Body clip','Trim feet','Clean under tail'],
+  tidy:['Trim & tidy','Body clip','Trim face','Trim feet','Clean under tail'],
+  trim:['Trim & tidy','Trim face','Trim feet','Clean under tail'],
+  breed:['Breed groom'],hair:['Discuss cut'],wash:['Wash & blow dry'],brush:['Brush'],nails:['Nails'],ears:['Clean ears'],glands:['Glands']
+ }
+ return [sv.code!,...sv.includes||[]].filter(k=>k!=='hair'||!isPackage(sv)).flatMap(k=>tasks[k]||[])
+}
+
 export function preset(s:Diary,sv:Service,cut=''){
+ if(sv.code){
+  const names=taskNames(sv)
+  return [...new Set([...(sv.included||[]),...options(s).filter(x=>names.includes(x.name)).map(x=>x.id)])]
+ }
  const cutItems=/full groom/i.test(sv.name)?cut==='Summer cut'?['Body clip','Trim feet','Clean under tail']:cut==='Trim & tidy'?['Trim face','Trim feet','Clean under tail']:[]:[]
  const extras=options(s).filter(x=>cutItems.includes(x.name)).map(x=>x.id)
  if(sv.included)return [...new Set([...sv.included,...extras])]
@@ -67,16 +137,16 @@ function validatePlan(s:Diary,value:string|undefined,web=false){
  demand(!web&&value.length<=650&&new Set(selected).size===selected.length&&selected.filter(x=>x.startsWith('Blade')).length<=1&&selected.every(x=>options(s).some(y=>y.name===x)),'Check the grooming plan.')
 }
 export function quote(s:Diary,sv:Service,d:Dog){
- const all=options(s),included=preset(s,sv,d.cut)
  demand(!d.extras,'Choose an overall service price. Reopen this booking to review the menu.')
- const lines=[{name:sv.name,amount:sv.price}]
- for(const id of new Set(included)){
+ const {items,mins,price}=serviceSet(s.services,[sv.id,...(d.addOns?d.addOns.split('|'):[])])
+ const lines=items.map(x=>({name:x.name,amount:x.price}))
+ const all=options(s)
+ for(const id of new Set(items.flatMap(x=>preset(s,x,d.cut)))){
   const x=all.find(item=>item.id===id)
   demand(x,'Review the selected services.')
-  const amount=0
-  lines.push({name:x.name,amount})
+  if(!sv.code||!lines.some(y=>y.name===x.name))lines.push({name:x.name,amount:0})
  }
- return {lines,price:sv.price}
+ return {lines,price,mins}
 }
 export function report(s:Diary,date:string){
  const items=s.entries.filter(e=>stamp(e.at).startsWith(date)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
@@ -214,7 +284,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   demand(dogs.every(d=>typeof (d.extras??'')==='string'&&(!web||!d.extras)),'Check the selected extras.')
   const prices=dogs.map((d,i)=>quote(s,services[i],d))
   if(f.estimate!==undefined)demand(+f.estimate===prices.reduce((n,x)=>n+x.price,0),'Prices changed. Review the new estimate.')
-  checkSpace(services.map(x=>x.mins))
+  checkSpace(prices.map(x=>x.mins))
   for(const [i,d] of dogs.entries()){
    demand(Object.values(d).every(x=>typeof x==='string'&&x.length<=650)&&d.name?.trim()&&d.name.length<=60&&d.care?.trim(),'Check each dog’s name and care information.')
    demand(['Small','Medium','Large'].includes(d.size)&&typeof d.cut==='string'&&typeof d.breed==='string'&&typeof d.note==='string','Check the dog details.')
@@ -224,11 +294,17 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
    validatePlan(s,d.plan,web)
    const sv=services[i]
    demand(!sv.size||sv.size==='All'||sv.size===d.size,'Check the dog size and service.')
+   if(sv.code){
+    demand(d.breed?.trim()&&d.coatReport&&d.behaviour&&f.estimate!==undefined,'Complete the dog and service details.')
+    const selected=serviceSet(s.services,serviceIds(d))
+    demand(selected.items.every(x=>x.size==='All'||x.size===d.size),'Check the dog size and service.')
+    demand(d.cut===(isPackage(sv)?sv.name:selected.used.has('hair')?'Discuss with groomer':'No cut'),'Review the selected cut.')
+   }
    const previous=!web&&d.pet?s.visits.filter(x=>x.pet===d.pet&&x.status==='Collected').sort((a,b)=>b.date.localeCompare(a.date))[0]:null
    demand(!d.pet||previous,'Select a known pet.')
    demand(!previous||!s.visits.some(x=>x.pet===d.pet&&(active(x)||x.status==='Booked')&&x.date===f.date&&x.time===f.time),'This dog is already booked.')
    demand(!s.visits.some(x=>tel(x.phone)===tel(f.phone)&&x.name.toLowerCase()===d.name.trim().toLowerCase()&&x.date===f.date&&x.time===f.time&&['Request','Booked','Here','Ready'].includes(x.status)),'Check for a duplicate request.')
-   s.visits.push({id:uid(),group:c.key,pet:previous?.pet||uid(),name:d.name.trim(),breed:d.breed||'',plan:d.plan,size:d.size,cut:d.cut||'',note:d.note||'',care:d.care,coatReport:d.coatReport,behaviour:d.behaviour,callback:d.callback,service:sv.id,title:sv.name,mins:sv.mins,price:prices[i].price,breakdown:prices[i].lines,extras:d.extras,
+   s.visits.push({id:uid(),group:c.key,pet:previous?.pet||uid(),name:d.name.trim(),breed:d.breed||'',plan:d.plan,size:d.size,cut:d.cut||'',note:d.note||'',care:d.care,coatReport:d.coatReport,behaviour:d.behaviour,callback:d.callback,service:sv.id,addOns:d.addOns,title:sv.name,mins:prices[i].mins,price:prices[i].price,breakdown:prices[i].lines,extras:d.extras,
     client:f.client.trim(),phone:f.phone,email:f.email?.trim()||'',address:f.transport==='None'?'':f.address,transport:f.transport,date:f.date,time:f.time,status:web?'Request':'Booked',created:iso})
   }
  }else if(op==='Remove employee'){
@@ -342,11 +418,27 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   const service=s.services.find(x=>x.id===id)
   demand(f.name?.trim()&&Number.isInteger(+f.mins)&&+f.mins>=5&&+f.mins<=480,'Check the name and minutes.')
   demand(['All','Small','Medium','Large'].includes(f.size),'Choose a size.')
-  const included=f.included===undefined?service?.included:f.included.split(',').filter(Boolean)
+  demand(!id||service&&!service.archived,'Reopen the price list.')
+  demand(f.name.trim().length<=65&&(f.description||'').length<=220,'Shorten the service name or description.')
+  demand(!s.services.some(x=>x.id!==id&&!x.archived&&x.name.toLowerCase()===f.name.trim().toLowerCase()&&
+    (x.size===f.size||x.size==='All'||f.size==='All')),'That service name is already used for this size.')
+  if(service?.code){
+   demand(f.size===service.size,'Keep the original service size.')
+   if(isPackage(service)){
+    const includes=(f.includes||'').split(',').filter(Boolean)
+    demand(includes.includes('hair')&&new Set(includes).size===includes.length&&includes.every(k=>['hair','wash','brush','nails','ears','glands'].includes(k))&&(!includes.includes('wash')||includes.includes('brush')),'A groom needs a haircut. Washing includes brushing.')
+    service.includes=includes
+   }
+  }
+  const included=service?.code||f.included===undefined?service?.included:f.included.split(',').filter(Boolean)
   demand(!included||included.every(id=>options(s).some(x=>x.id===id)),'Invalid package contents.')
-  const update={included,price:cents(f.price),mins:+f.mins,name:f.name.trim(),active:f.active==='yes',size:f.size}
+  if(service?.code||!service)demand(cents(f.price)>0,'Enter a price above zero, or hide this service.')
+  const update={description:f.description?.trim()||'',included,price:cents(f.price),mins:+f.mins,name:f.name.trim(),active:f.active==='yes',size:f.size}
   if(service)Object.assign(service,update)
-  else s.services.push({id:uid(),...update})
+  else {
+   const code=uid()
+   s.services.push({id:code,code,...update})
+  }
  }else if(quick){
   demand(v,'Visit missing. Refresh the diary.')
   if(op==='Undo status'){
@@ -457,7 +549,7 @@ export function apply(before:Diary,a:Actor,c:Command,now=Date.now()){
   }else if(op==='Accept'){
    demand(v.status==='Request','This request has expired or changed.')
    const group=s.visits.filter(x=>x.group===v.group&&x.status==='Request')
-   demand(fits(s,v.date,v.time,group.map(x=>x.mins),false,now,group.map(x=>x.id))||f.override==='yes'&&f.overrideReason?.trim(),space)
+   demand(fits(s,v.date,v.time,group.map(x=>x.mins),false,now,group.map(x=>x.id))||f.override==='yes'&&f.overrideReason?.trim()&&at(v.date,v.time)>now-900000,space)
    for(const item of group){item.status='Booked';delete item.proposed;delete item.original}
   }else if(op==='Withdraw proposal'){
    demand(v.proposed&&v.original,'No confirmed visit to restore.')
@@ -544,7 +636,7 @@ export function publicView(s:Diary){
  const {notice,interval,advance,wa,hours,paused,pauseUntil}=s
  // Public responses are allow-listed. Private metadata added later stays private.
  const contact=s.contact?{address:s.contact.address,email:s.contact.email,phone:s.contact.phone}:undefined
- const services=s.services.filter(x=>x.active).map(({id,name,price,mins,size,active,included})=>({id,name,price:s.launchLocked?0:price,mins,size,active,included}))
+ const services=s.services.filter(x=>x.active).map(({id,name,price,mins,size,active,included,code,description,includes})=>({id,name,code,description,includes,price:s.launchLocked?0:price,mins,size,active,included}))
  const visible=options(s).filter(x=>services.some(y=>['','Summer cut','Trim & tidy'].some(c=>preset(s,y,c).includes(x.id))))
  return {launchLocked:s.launchLocked,options:visible.map(({name,id})=>({id,name,price:null})),pauseUntil,contact,rev:0,notice,interval,advance,wa,hours,paused:!!s.launchLocked||paused,services,limit:0,blocks:[],visits:[],shifts:[],events:[],entries:[]}
 }
@@ -577,6 +669,9 @@ export function closures(s:Diary,month:string){
  return s.blocks.filter(x=>Date.parse(x.from)<finish&&Date.parse(x.to)>start).sort((a,b)=>Date.parse(a.from)-Date.parse(b.from))
 }
 export const refOf=(e:Entry)=>((e.kind==='Payment'&&e.reason.startsWith('Family receipt '))?e.reason.slice(15):e.id).replaceAll('-','').toUpperCase()
+export function serviceTitle(v:Visit){
+ return v.addOns&&v.breakdown?[v.title,...v.breakdown.slice(1,1+v.addOns.split('|').length).map(x=>x.name)].join(' + '):v.title
+}
 export function receipts(s:Diary,date:string,query='',time='',method=''){
  const grouped=new Map<string,Entry[]>()
  const visits=new Map(s.visits.map(v=>[v.id,v]))

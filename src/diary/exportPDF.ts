@@ -1,6 +1,6 @@
 import {jsPDF} from 'jspdf'
 import {autoTable} from 'jspdf-autotable'
-import {monthly,local,stamp,refOf,staffRef,responsible,money,plus} from '../../supabase/functions/_shared/diary.ts'
+import {serviceTitle,monthly,local,stamp,refOf,staffRef,responsible,money,plus} from '../../supabase/functions/_shared/diary.ts'
 import type {Diary,Entry} from '../../supabase/functions/_shared/diary.ts'
 
 const cash=(v:number)=>money(v).replace(/\s/g,' ')
@@ -174,7 +174,7 @@ export function exportPDF(s:Diary,month:string,kind:Kind,date='',practice=false)
   table(['Time','Type','Service or reason / '+nice(d.date),'Recorded by','Amount'],d.transactions.map(e=>{
    const v=s.visits.find(x=>x.id===e.visit)
    const linked=e.linked?d.items.find(x=>x.id===e.linked):null
-   const description=[e.amendment?cash(e.amendment.from)+' to '+cash(e.amendment.to):'',v?v.title+' / '+v.name:'',e.category,e.reason.startsWith('Family receipt ')?'':e.reason,['Payment','Refund'].includes(e.kind)?'#'+refOf(e).slice(0,10):e.kind==='Expense'?'#'+e.id.slice(0,8):'',linked?.reason,e.updatedBy?'Edited by '+e.updatedBy+' '+stamp(e.updatedAt!).replace('T',' '):'',e.kind==='Expense'?(e.receipt?'Receipt on file':'No photo'):''].filter(Boolean).join(' / ')
+   const description=[e.amendment?cash(e.amendment.from)+' to '+cash(e.amendment.to):'',v?serviceTitle(v)+' / '+v.name:'',e.category,e.reason.startsWith('Family receipt ')?'':e.reason,['Payment','Refund'].includes(e.kind)?'#'+refOf(e).slice(0,10):e.kind==='Expense'?'#'+e.id.slice(0,8):'',linked?.reason,e.updatedBy?'Edited by '+e.updatedBy+' '+stamp(e.updatedAt!).replace('T',' '):'',e.kind==='Expense'?(e.receipt?'Receipt on file':'No photo'):''].filter(Boolean).join(' / ')
    return [stamp(e.at).slice(-5),[e.kind==='Return'?'Change':e.advance&&!e.settled?'Advance':e.kind,e.method].filter(Boolean).join(' '),description,responsible(e),cash(e.amount)]
   }),[4],[15,30,67,43,25])
   if(kind==='day'&&d.items.some(e=>e.updatedBy)){
@@ -221,7 +221,7 @@ export function paymentSlip(s:Diary,lines:Entry[],practice=false){
  doc.text('#'+refOf(e).slice(0,10),136,43,{align:'right'})
  const body=lines.map(l=>{
   const v=s.visits.find(x=>x.id===l.visit)
-  return [printable(v?v.title+' / '+v.name:'Grooming'),cash(l.amount)]
+  return [printable(v?serviceTitle(v)+' / '+v.name:'Grooming'),cash(l.amount)]
  })
  autoTable(doc,{startY:52,head:[['Service',refund?'Refunded':'Paid']],body,foot:[[e.method,cash(lines.reduce((n,x)=>n+x.amount,0))]],margin:{left:12,right:12},headStyles:{fillColor:'#175744'},footStyles:{fillColor:'#175744'},columnStyles:{1:{halign:'right'}},didParseCell:c=>{if(c.column.index===1)c.cell.styles.halign='right'}})
  doc.setFontSize(9).text('Proof of '+(refund?'refund':'payment')+' only. This is not a tax invoice.',12,186)
