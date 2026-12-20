@@ -78,7 +78,7 @@ export function StaffCode({submit}:{submit:(pin:string)=>void}){
  return <form className="stack" noValidate onSubmit={e=>{
   e.preventDefault()
   const input=e.currentTarget.elements.namedItem('pin') as HTMLInputElement
-  if(!/^\d{4}$/.test(input.value)){input.focus();setHint('Enter four digits.');return}
+  if(!/^\d{4}$/.test(input.value)){input.focus();setHint('Incorrect code.');return}
   const value=input.value
   input.value='';input.focus();setHint('');submit(value)
  }}>
@@ -136,10 +136,12 @@ function Settlement({balance,owner,canTake}:{balance:number,owner:boolean,canTak
 }
 const kinds=['Payment','Refund','Extra','Discount','Reopen','Quote']
 type AppProps={
+ preview?:ReturnType<typeof import('./preview').createPreview>,previewStaff?:(menu:Diary['services'])=>void,
  web?:boolean,paired?:boolean,managementToken?:string,manage?:()=>void,lockApp?:()=>void,firstFloat?:boolean,
  desk?:(body:object)=>ReturnType<typeof import('./device').signedRequest>
 }
-export default function Parlour({paired=false,managementToken,manage,lockApp,firstFloat,desk,web=false}:AppProps){
+export default function Parlour({preview,previewStaff,paired=false,managementToken,manage,lockApp,firstFloat,desk,web=false}:AppProps){
+ const practice=demo||!!preview
  const [undo,offer]=useState<{id:string,key:string}|null>(null)
  const lastTap=useRef({id:'',at:0})
  const [gate,ask]=useState<{title:string,submit:(pin:string)=>void,cancel:()=>void}|null>(null)
@@ -147,12 +149,12 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  const [ownerTab,tab]=useState<'diary'|'reports'>('diary')
  const [menuSize,sizeMenu]=useState('Small')
  const [ownerToken,unlock]=useState(managementToken||'')
- const [interrupted,reviewSave]=useState(()=>!web&&!demo&&!!sessionStorage.getItem('diary-pending'))
+ const [interrupted,reviewSave]=useState(()=>!web&&!practice&&!!sessionStorage.getItem('diary-pending'))
  const owner=!!ownerToken
  const actor:Actor=web?guest:owner&&demo?{...people[0],id:'manager',name:(practiceStaff().find(x=>x.id===people[0].id)?.name||people[0].name)+' (management)'}:{id:'desk',role:'staff',name:'Reception'}
 
 
- const [s,put]=useState<Diary|null>(()=>demo?fromCache():null)
+ const [s,put]=useState<Diary|null>(()=>preview?.state??(demo?fromCache():null))
  const [date,pick]=useState(day),[page,show]=useState(firstFloat?'Float':web?(location.pathname==='/book'?'Request appointment':'Website'):'')
  const [id,select]=useState(''),[query,search]=useState(''),[error,warn]=useState(''),[offline,down]=useState(false)
  const [toast,say]=useState(''),[filter,filterBy]=useState('All'),[busy,wait]=useState(false),[now,tick]=useState(Date.now)
@@ -162,9 +164,9 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  const pinFailed=useRef(false)
  async function authorize(pin:string){
   const epoch=accessEpoch.current
-  const cur=fromCacheIfNeeded()
+  const cur=preview?s:demo?fromCache():null
   if(cur){
-   const who=operator(pin)
+   const who=localOperator(pin)
    const shift=cur.shifts.find(x=>x.staff===who.id&&!x.end&&stamp(x.start).startsWith(day()))
    if(!shift||cur.retired?.includes(who.id))throw Error('Use the code of a clocked-in employee.')
    access.current={shift:shift.id,key:uid(),expiry:Date.now()+900000,name:who.name}
@@ -175,7 +177,11 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    access.current={...data.bookingPass,name:data.name}
   }
  }
- function fromCacheIfNeeded(){return demo?fromCache():null}
+ function localOperator(pin:string){
+  if(!preview)return operator(pin)
+  if(pin!==preview.pin)throw Error('Incorrect code.')
+  return preview.staff
+ }
  function begin(item:string){
   warn('')
   ask({title:'Add booking',cancel:()=>{ask(null);warn('')},submit:async pin=>{
@@ -204,7 +210,6 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
   if(owner){
    if(managementToken&&['Owner area','Work tablet','Clients','Visit','Requests','Add booking','Notify','On duty'].includes(page))open(ownerTab==='reports'?'Owner':'')
    else if(managementToken&&['Move','Discount','Extra','Refund','Quote','Collect'].includes(page))open('Visit',id)
-   else if(managementToken&&page==='Staff codes'&&id==='tablet')open('Work tablet')
    else if(page==='Owner area')lock()
    else if(page==='Service'||page==='Preview')open('Services')
    else open('Owner area')
@@ -227,7 +232,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
   document.addEventListener('visibilitychange',visibility)
   window.addEventListener('pagehide',suspend)
   return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',suspend)}
- },[web,ownerToken])
+ },[web,ownerToken,preview])
  useEffect(()=>{
   if(!ownerToken||!demo)return
   let timer:number
@@ -256,6 +261,11 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    if(pending.current)return
    try{
     let next:Diary
+    if(preview){
+     if(businessDay.current!==day())lock()
+     else tick(Date.now())
+     return
+    }
     if(demo)next=fromCache()
     else{
      const {data,error}=desk?await desk({}):await supabase.functions.invoke('parlour',{headers:ownerToken?{Authorization:'Bearer '+ownerToken}:undefined,body:{mode:web?'web':ownerToken?'owner':'staff'}})
@@ -282,7 +292,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
   document.addEventListener('visibilitychange',resume)
   window.addEventListener('focus',refresh);window.addEventListener('storage',refresh)
   return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',resume);window.removeEventListener('focus',refresh);window.removeEventListener('storage',refresh)}
- },[web,ownerToken])
+ },[web,ownerToken,preview])
  useEffect(()=>{
   if(!s||web)return
   const keys=new Set(s.visits.filter(x=>holds(x,Date.now())).map(x=>x.group))
@@ -336,19 +346,20 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    delete dataFields.pin;delete dataFields.photo
    
    c={...c,fields:dataFields}
-   if(demo){
+   if(practice){
     const commit=()=>{
-     const cur=fromCache()
+     const cur=preview?s:fromCache()
      if(cur.rev!==s.rev){put(cur);throw Error('The diary changed. Review the latest entries before saving.')}
      const bookedBy=bookingPass?cur.shifts.find(x=>!x.end&&x.id===bookingPass.shift):null
      if(bookingPass&&!bookedBy)throw Error('Clock in and restart this booking.')
-     const who:Actor=bookedBy?{id:bookedBy.staff,name:bookedBy.name,role:'staff'}:c.action==='Request'?guest:owner?actor:instant(c.action)?{role:'staff',id:'desk',name:'Work tablet'}:operator(pin)
+     const who:Actor=bookedBy?{id:bookedBy.staff,name:bookedBy.name,role:'staff'}:c.action==='Request'?guest:owner?actor:instant(c.action)?{role:'staff',id:'desk',name:'Work tablet'}:localOperator(pin)
      if(photo&&['Expense','Update expense'].includes(c.action))dataFields.receipt='attached'
      const res=apply(cur,who,c)
      if(photo&&['Expense','Update expense'].includes(c.action))res.entries.find(x=>x.id===(c.action==='Expense'?c.key:c.id))!.receipt='data:image/jpeg;base64,'+photo
-     localStorage.setItem(cache,JSON.stringify(res));return res
+     if(!preview)localStorage.setItem(cache,JSON.stringify(res))
+     return res
     }
-    next=navigator.locks?await navigator.locks.request(cache,commit):commit()
+    next=!preview&&navigator.locks?await navigator.locks.request(cache,commit):commit()
    }else{
     if(!web)sessionStorage.setItem('diary-pending',c.key)
     const {data,error}=managementToken&&['Collect','Reopen'].includes(c.action)?await signedRequest({command:c,rev:s.rev},managementToken):desk?await desk({command:c,rev:s.rev,pin,photo,bookingPass}):await supabase.functions.invoke('parlour',{headers:ownerToken?{Authorization:'Bearer '+ownerToken}:undefined,body:web?{mode:'web',command:c,token}:{mode:ownerToken?'owner':'staff',command:c,rev:s.rev,pin,photo,bookingPass}})
@@ -444,15 +455,15 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  {button('Find a receipt','Receipts','',<Search/>)}
  {s.launchLocked?<p>Online requests paused for setup</p>:button(paused?'Resume online requests':'Pause online requests','Pause','',<CalendarDays/>)}
 
- {button('Owner login','Owner login','',<UserRound/>,'primary')}
+ {button(preview?'Exit preview':'Owner login','Owner login','',<UserRound/>,'primary')}
  <details><summary>More tools</summary><div className="stack">
  {button('Privacy notice','Privacy notice')}
  <button onClick={()=>beep(true)}><Volume2/>Test double ping</button>
- {demo?<>{button('Customer website','Website','',<Globe/>)}{button('Reset sample day','Reset','',<RotateCcw/>)}</>:<button onClick={()=>lockApp?.()}><LogOut/>Lock tablet</button>}
+ {!preview&&(demo?<>{button('Customer website','Website','',<Globe/>)}{button('Reset sample day','Reset','',<RotateCcw/>)}</>:<button onClick={()=>lockApp?.()}><LogOut/>Lock tablet</button>)}
  </div></details></>
  if(page==='Privacy notice')return <PrivacyNotice/>
  if(page==='Start shift')return <StaffCode submit={pin=>void act('Clock',{direction:'in',pin})}/>
- if(page==='Receipts')return <Receipts s={s} initial={date}/>
+ if(page==='Receipts')return <Receipts s={s} initial={date} practice={practice}/>
  if(page==='Clock')return <ShiftPanel run={act} s={s} closing={!!till.closed}/>
  if(page==='Pause')return <Pause run={act} paused={paused}/>
  if(page==='Shopping list')return <Shopping run={act} s={s}/>
@@ -466,7 +477,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  {!demo&&<label>Owner email<input name="email" type="email" autoComplete="username" required/></label>}
  <label>Owner password<input type="password" autoFocus={demo} name="password" autoComplete="off" required/></label>
  <button className="primary">Open management</button></form>
- if(page==='Work tablet'&&managementToken)return <WorkTablet token={ownerToken} paired={paired} staffCodes={()=>open('Staff codes','tablet')} exit={lock}/>
+ if(page==='Work tablet'&&managementToken)return <WorkTablet token={ownerToken} paired={paired} exit={lock}/>
  if(page==='Owner area'&&owner)return <>
  {demo&&button('Monthly reports','Owner','',<ChartColumn/>,'primary')}
  {button('Edit services & prices','Services','',<Scissors/>)}
@@ -474,6 +485,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  {button('Closures','Closures','',<CalendarDays/>)}
 
  {button('Booking settings','Settings','',<Settings/>)}
+ {previewStaff&&<button onClick={()=>previewStaff(s.services)}><Tablet/>Staff preview</button>}
  {till.closed&&(paired||demo)&&button('Reopen till','Reopen')}
  <details><summary>Change a charge or record a refund</summary><p>Choose a visit to apply a discount, add a charge or log money returned to a customer.</p><label>Find a visit<input value={query} onChange={e=>search(e.target.value)}/></label>{history(visits.filter(x=>x.status!=='Request'&&(query.trim()||x.date===today)&&[x.client,x.name,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)))}</details>
  {demo&&<button onClick={lock}><LogOut/>Lock management</button>}</>
@@ -535,7 +547,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  {!owner&&!request&&!ready&&v.status!=='With driver'&&!v.legacy&&balance>0&&button('Take payment · '+money(balance),'Payment',id,<Wallet/>)}
  {!owner&&family.length>1&&family.includes(v)&&button('Pay for '+family.length+' dogs together','Pay family',id)}
  {owner&&!request&&!v.legacy&&<details><summary>Discount, extra or refund</summary><div className="stack">{button('Discount','Discount',id)}{button('Extra charge','Extra',id)}{button('Refund','Refund',id)}</div></details>}
- <div className="two"><button onClick={()=>notify(v,ready?'Ready':'Question')}><MessageCircle/>Contact</button>{demo?<button onClick={()=>say('Phone calls disabled in practice')}><Phone/>Call</button>:<a className="btn" href={'tel:+'+tel(v.phone)}><Phone/>Call</a>}</div>
+ <div className="two"><button onClick={()=>notify(v,ready?'Ready':'Question')}><MessageCircle/>Contact</button>{practice?<button onClick={()=>say('Phone calls disabled in practice')}><Phone/>Call</button>:<a className="btn" href={'tel:+'+tel(v.phone)}><Phone/>Call</a>}</div>
  {!owner&&(request||booked||isActive)&&button('Edit instructions & details','Edit',id)}
  {(request||booked||v.status==='Expired')&&button('Reschedule','Move',id)}
  {!owner&&<>{booked&&button('Cancel visit','Cancel',id)}
@@ -563,18 +575,18 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
    const data=fields(e.currentTarget)
    const send=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='wa'
    const target='https://wa.me/'+tel(v.phone)+'?text='+encodeURIComponent(copy)
-   const tab=send&&!demo&&!action?window.open('about:blank','_blank'):null
+   const tab=send&&!practice&&!action?window.open('about:blank','_blank'):null
    if(tab)tab.opener=null
    if(action&&!(await act(message==='Ready'&&v.checked?'Mark ready':message,{...data,contact:send?'draft':'called'}))){tab?.close();return}
    if(!action)close()
-   if(send){if(demo)say('Practice only · no WhatsApp sent');else if(tab)tab.location.href=target;else location.assign(target)}
+   if(send){if(practice)say('Practice only · no WhatsApp sent');else if(tab)tab.location.href=target;else location.assign(target)}
   }}>
   <Summary s={s} v={v}/>
   {!owner&&v.status==='Here'&&<div className="two"><button type="button" className={message==='Ready'?'selected':''} onClick={()=>notify(v)}>Ready now</button><button type="button" className={message==='Soon'?'selected':''} onClick={()=>notify(v,'Soon')}>In 20 minutes</button></div>}
   {action&&message==='Ready'&&!v.checked&&<Work v={v} actor={actor} s={s}/>}
   <label>WhatsApp draft<textarea rows={4} required value={copy} onChange={e=>write(e.target.value)}/></label>
-  <p>{demo?'Practice only. No messages leave this page.':'Opening WhatsApp shares the number and draft with WhatsApp. Check the recipient and leave out private details. You still need to send it.'}</p>
-  <button value="wa" className="primary"><MessageCircle/>{demo?'Try WhatsApp draft':'Open WhatsApp'}</button>
+  <p>{practice?'Practice only. No messages leave this page.':'Opening WhatsApp shares the number and draft with WhatsApp. Check the recipient and leave out private details. You still need to send it.'}</p>
+  <button value="wa" className="primary"><MessageCircle/>{practice?'Try WhatsApp draft':'Open WhatsApp'}</button>
   {action&&message==='Ready'&&<button value="manual">Already called · save as ready</button>}</form>
  }
  if(page==='Collect'||page==='Dispatch')return form(page,<><Summary s={s} v={v}/>
@@ -613,6 +625,7 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  </>
  if(page==='Owner'&&owner&&!managementToken)return <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={error}/>
  return <div className={'gp'+(big?' wide':'')} onPointerDown={()=>{if(!audio.ctx&&!web)try{audio.ctx=new AudioContext()}catch{/* optional */}}}>
+ {preview&&<div className="staffPreview"><strong>Staff preview</strong><span>Practice PIN <b>{preview.pin}</b></span><span>Sample data only. Changes are discarded.</span><button onClick={lockApp}>Exit preview</button></div>}
  {interrupted&&<div role="alert" className="notice between">A save was interrupted. Check the latest records before repeating it.<button onClick={()=>{sessionStorage.removeItem('diary-pending');reviewSave(false)}}>Dismiss</button></div>}
  {(!startScreen||web||website)&&<header><div className={managementToken?'wrap top reportNav':'wrap top'}>{managementToken?ownerNav:<>{(web||website)&&<Brand/>}
  {!web&&!website&&!closed&&<nav><button className="navOn" onClick={()=>{selectDate(today);close()}}><BookOpen/>Diary</button>
@@ -642,10 +655,10 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  <h1>{closed?'Day closed':till.closed?'Cash-up saved':count?'Opening float':'Start your shift'}</h1>
  {till.closed&&!closed&&button('Clock out','Clock','',<Clock3/>,'handover')}
  {!till.closed&&button(count?'Count float':'Clock in',count?'Float':'Start shift','',<Clock3/>,'handover')}
- {!closed&&button('Owner login','Owner login','',null,'bare')}
+ {!closed&&!preview&&button('Owner login','Owner login','',null,'bare')}
  {closed&&demo&&button('Start another sample day','Reset')}
- {closed&&button('Owner login','Owner login')}
- {!demo&&<button onClick={()=>lockApp?.()}>Lock tablet</button>}
+ {closed&&!preview&&button('Owner login','Owner login')}
+ {!practice&&<button onClick={()=>lockApp?.()}>Lock tablet</button>}
  <PrivacyLink/>
  </main>:
  <main className="wrap journal" {...swipe}>
@@ -677,8 +690,8 @@ export default function Parlour({paired=false,managementToken,manage,lockApp,fir
  </div>})}
  {!filtered.length&&!(filter==='All'&&protectedTimes.length)&&<div className="empty"><PawPrint/><h3>{filter==='All'?'No visits scheduled':'Nothing here yet'}</h3>{filter==='All'&&<p>Choose another day or add a booking.</p>}</div>}
  </section></div></main>}
- {gate&&<Modal key="pin" title="Staff code" noClose={gate.title==='Add booking'} close={gate.cancel} busy={busy} error={error}><StaffCode submit={gate.submit}/></Modal>}
- {page&&!website&&page!=='Owner'&&<Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={gate?'':error}>{renderPanel()}</Modal>}
+ {gate&&<Modal key="pin" title="Staff code" noClose={gate.title==='Add booking'} close={gate.cancel} busy={busy} error={error}>{preview&&<p className="previewHint">Practice PIN {preview.pin}</p>}<StaffCode submit={gate.submit}/></Modal>}
+ {page&&!website&&page!=='Owner'&&<Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={gate?'':error}>{preview&&<p className="previewHint">Staff preview · Practice PIN {preview.pin}</p>}{renderPanel()}</Modal>}
  {toast&&<div role="status" className="toast">{toast}{undo&&<button onClick={()=>{const x=visits.find(d=>d.id===undo.id);if(x)void quick('Undo status',x,undo.key)}} disabled={busy}>Undo</button>}</div>}
  </div>
 }

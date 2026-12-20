@@ -245,7 +245,7 @@ export function Closures({s,run}:{s:Diary,run:Run}){
  <label>Reason<input name="reason" required maxLength={100}/></label><button className="handover">Save closure</button></form></details></>
 }
 
-export function Receipts({s,initial}:{s:Diary,initial:string}){
+export function Receipts({s,initial,practice=demo}:{s:Diary,initial:string,practice?:boolean}){
  const [date,pick]=useState(initial<=day()?initial:day()),[time,setTime]=useState(''),[q,search]=useState(''),[method,setMethod]=useState('')
  const [err,warn]=useState('')
  const results=receipts(s,date,q,time,method)
@@ -253,7 +253,7 @@ export function Receipts({s,initial}:{s:Diary,initial:string}){
   warn('')
   try{
    const {paymentSlip}=await import('./exportPDF')
-   paymentSlip(s,lines,demo).save('Groomers-'+date+'-'+refOf(lines[0]).slice(0,10)+'.pdf')
+   paymentSlip(s,lines,practice).save('Groomers-'+date+'-'+refOf(lines[0]).slice(0,10)+'.pdf')
   }catch{warn('Could not prepare the receipt. Please try again.')}
  }
  return <>

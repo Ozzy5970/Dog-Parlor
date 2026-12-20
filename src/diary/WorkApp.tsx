@@ -1,3 +1,4 @@
+import {createPreview} from './preview'
 import Recovery from './Recovery'
 import {useEffect,useRef,useState} from 'react'
 import {createClient} from '@supabase/supabase-js'
@@ -16,6 +17,7 @@ const logo=<img className="workLogo" src="/logo-transparent-optimized.png" alt="
 
 export default function WorkApp(){return location.pathname==="/recover"?<Recovery/>:<Workspace/>}
 function Workspace(){
+ const [preview,showPreview]=useState<ReturnType<typeof createPreview>>()
  const [screen,go]=useState<Screen>('loading')
  const [paired,setPaired]=useState(false)
  const [status,update]=useState({working:false,closed:false,rev:0})
@@ -27,6 +29,7 @@ function Workspace(){
  const ticket=useRef<unknown>(null),epoch=useRef(0)
  function leave(next:Screen='sleep'){
   epoch.current++
+  showPreview(undefined)
   const client=auth.current
   auth.current=null
   if(client)void client.auth.signOut({scope:'local'}).catch(()=>{})
@@ -98,7 +101,12 @@ function Workspace(){
    if(!challenge){
     const email=String(fields.get('email')).trim(),password=String(fields.get('password'))
     form.querySelector<HTMLInputElement>('input[type=password]')!.value=''
+    if(!email||!password||!form.querySelector<HTMLInputElement>('input[type=email]')!.validity.valid)throw Error()
     const login=await client.auth.signInWithPassword({email,password})
+    if(run!==epoch.current)return
+    if(login.error&&(!login.error.status||login.error.status>=500)){
+     warn('Unable to sign in. Please try again later.');return
+    }
     if(login.error||!login.data.session)throw Error()
     const factors=await client.auth.mfa.listFactors()
     if(factors.error||run!==epoch.current)throw Error()
@@ -113,18 +121,19 @@ function Workspace(){
     challengeWith({id:setup.data.id,qr:setup.data.totp.qr_code})
    }else{
     form.reset()
+    if(!/^\d{6}$/.test(String(fields.get('code'))))throw Error()
     const result=await client.auth.mfa.challengeAndVerify({factorId:challenge.id,code:String(fields.get('code'))})
     if(result.error||!result.data.access_token)throw Error()
     const jwt=result.data.access_token
     const verified=await management(jwt,{deviceAction:'check'})
     if(!verified.data?.ok){
-     if(run===epoch.current){leave('owner');warn('Management access unavailable. Check the owner account and sign in again.')}
+     if(run===epoch.current){leave('owner');warn('Unable to verify sign-in. Please try again.')}
      return
     }
     if(run!==epoch.current)return
     challengeWith(undefined);owner(jwt);go('manage')
    }
-  }catch{if(run===epoch.current)warn(challenge?'Check the authenticator code and try again.':'Sign-in failed. Check your details and connection.')}
+  }catch{if(run===epoch.current)warn(challenge?'Unable to verify sign-in. Please try again.':'Incorrect email or password.')}
   finally{if(run===epoch.current)wait(false)}
  }
  async function staff(pin:string){
@@ -139,7 +148,7 @@ function Workspace(){
    if(run!==epoch.current)return
    if(error||!data)throw Error()
    if(data.conflict||data.locked){await home();return}
-   if(!data.pass||!data.state){warn(data.message||'Check your code.');return}
+   if(!data.pass||!data.state){warn('Unable to sign in. Try again or ask the owner.');return}
    ticket.current=data.pass
    showFloat(!report(data.state,day()).opening)
    go('desk')
@@ -157,7 +166,11 @@ function Workspace(){
   }else if(data?.pass)ticket.current=data.pass
   return response
  }
- if(screen==='manage'&&token)return <Parlour key="management" paired={paired} managementToken={token} lockApp={()=>void home()}/>
+ if(screen==='manage'&&token){
+  const endPreview=()=>showPreview(undefined)
+  if(preview)return <Parlour key="preview" preview={preview} manage={endPreview} lockApp={endPreview}/>
+  return <Parlour key="management" previewStaff={services=>showPreview(createPreview(services))} paired={paired} managementToken={token} lockApp={()=>void home()}/>
+ }
  if(screen==='desk')return <Parlour key="staff" firstFloat={firstFloat} desk={desk} manage={()=>leave('owner')} lockApp={()=>leave()}/>
  if(screen==='sleep'||screen==='closed')return <div className="gp work"><button className={'rest '+screen} onClick={()=>void home()} aria-label="Wake Groomers">{logo}{screen==='closed'&&<h1>Day closed</h1>}</button></div>
  return <div className="gp work"><main className="startDay">
@@ -171,7 +184,7 @@ function Workspace(){
  <button className="bare" onClick={()=>leave('owner')}>Owner login</button>
  </>}
  {(screen==='start'||screen==='resume')&&<fieldset key={screen} disabled={busy}><StaffCode submit={staff}/></fieldset>}
- {screen==='owner'&&<form key={challenge?.id||'owner'} className="stack" onSubmit={e=>{e.preventDefault();void signIn(e.currentTarget)}}>
+ {screen==='owner'&&<form noValidate onInput={()=>warn('')} key={challenge?.id||'owner'} className="stack" onSubmit={e=>{e.preventDefault();void signIn(e.currentTarget)}}>
  <h1>{challenge?'Verify sign-in':'Owner login'}</h1>
  {!challenge?<><label>Email<input name="email" type="email" required autoComplete="username"/></label>
  <label>Password<input name="password" type="password" required autoComplete="current-password"/></label></>:<>

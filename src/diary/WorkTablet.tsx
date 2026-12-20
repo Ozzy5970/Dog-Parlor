@@ -1,21 +1,31 @@
 import {useState,useEffect} from 'react'
 import {deviceKey,management} from './device'
-import {Users,Tablet,ShieldCheck} from 'lucide-react'
+import {Tablet,ShieldCheck} from 'lucide-react'
 
-export function WorkTablet({token,exit,staffCodes,paired}:{token:string,exit:()=>void,staffCodes:()=>void,paired:boolean}){
+function localTime(value:unknown){
+ if(typeof value!=='string'||!Number.isFinite(Date.parse(value)))return ''
+ return new Intl.DateTimeFormat('en-ZA',{timeZone:'Africa/Johannesburg',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value))+' SAST'
+}
+
+export function WorkTablet({token,exit,paired}:{token:string,exit:()=>void,paired:boolean}){
  const [registration,set]=useState<string|null>()
+ const [registeredAt,record]=useState('')
  const [busy,wait]=useState(false),[error,warn]=useState('')
- const [confirm,ask]=useState(false)
+ const [confirm,ask]=useState(false),[attempt,retry]=useState(0)
  useEffect(()=>{
   let live=true
-  management(token,{deviceAction:'check'}).then(({data})=>{
-   if(!live)return
-   if(data?.ok)set(data.registration)
-   else warn('Could not check tablet access. Sign in again.')
-  })
+  async function check(){
+   try{
+    const {data}=await management(token,{deviceAction:'check'})
+    if(!data?.ok)throw Error()
+    if(live){set(data.registration);record(localTime(data.paired))}
+   }catch{if(live)warn('Could not check tablet access. Try again.')}
+  }
+  void check()
   return ()=>{live=false}
- },[token])
+ },[token,attempt])
  async function change(){
+  if(busy)return
   wait(true);warn('')
   try{
    const pair=registration?null:await deviceKey(true)
@@ -24,31 +34,28 @@ export function WorkTablet({token,exit,staffCodes,paired}:{token:string,exit:()=
    const {data}=await management(token,{deviceAction:registration?'revoke':'pair',registration,publicKey})
    if(!data?.ok)throw Error()
    exit()
-  }catch{warn('Access change unconfirmed. Check registration before retrying.');wait(false)}
+  }catch{
+   set(undefined);ask(false);wait(false)
+   warn('Change unconfirmed. Check tablet access again before retrying.')
+  }
  }
+ if(error)return <><p role="alert" className="bad">{error}</p><button onClick={()=>{warn('');retry(n=>n+1)}}>Check again</button></>
+ if(registration===undefined)return <p role="status">Checking tablet access…</p>
  return <>
- {error&&<p role="alert" className="bad">{error}</p>}
- {registration===undefined&&!error&&<p role="status">Checking tablet access…</p>}
- {registration!==undefined&&<>
  {registration?<div className="tabletSetup">
-  <h3><ShieldCheck/>{paired?'This is the work tablet':'A work tablet is registered'}</h3>
-  <p>{paired?'Return to the staff screen to clock in with your staff code.':'Staff can clock in on the registered tablet. You can manage the business here without starting a shift.'}</p>
+  <h3><ShieldCheck/>{paired?'This is the work tablet':'Another device is registered'}</h3>
+  {registeredAt&&<p>Registered {registeredAt}</p>}
+  <p>{paired?'Sign out to return to the staff clock.':'Staff clock in and use the diary on the registered tablet. This device opens the owner login.'}</p>
  </div>:<div className="tabletSetup">
-  <h3><Users/>Create staff codes</h3>
-  <p>Add everyone who works a shift, including the owner. Each person needs their own four-digit code.</p>
- </div>}
- {!confirm&&<button disabled={busy} onClick={staffCodes}><Users/>Staff codes</button>}
- {!registration&&<div className="tabletSetup">
   <h3><Tablet/>Register the shop tablet</h3>
-  <p>On the shop tablet, add Groomers to the home screen. Open it from that icon, sign in as owner and register it here.</p>
+  <p>On the shop tablet, add Groomers to the home screen. Open it from that icon and sign in as owner before registering.</p>
  </div>}
  {confirm?<><strong>{registration?'Remove access from the registered tablet?':'Use this device as the only staff tablet?'}</strong>
- <p>{registration?'Staff will need the owner to register a tablet again.':'This signs you out of management and opens the staff clock. Only continue on the shop tablet.'}</p>
- <button disabled={busy} className={registration?'primary':'handover'} onClick={change}>Confirm and sign out</button>
+ <p>{registration?'Staff will need the owner to register a tablet again.':'This signs you out and opens the staff clock. Only continue on the shop tablet.'}</p>
+ <button disabled={busy} className={registration?'primary':'handover'} onClick={change}>{busy?'Saving…':'Confirm and sign out'}</button>
  <button disabled={busy} onClick={()=>ask(false)}>Cancel</button></>:<>
  {registration&&paired&&<button className="handover" onClick={exit}>Return to staff screen</button>}
  <button className={registration?'bare removeItem':'handover'} onClick={()=>ask(true)}>{registration?'Revoke tablet':'Register this tablet'}</button>
- </>}
  </>}
  </>
 }

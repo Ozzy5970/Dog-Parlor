@@ -53,7 +53,8 @@ export default function Recovery(){
   try{
    if(step==='email'){
     const result=await client.auth.resetPasswordForEmail(String(f.get('email')).trim(),{redirectTo:location.origin+'/recover'})
-    if(result.error)throw Error()
+    // Account-specific rejections must look the same as an accepted request.
+    if(result.error&&(!result.error.status||result.error.status>=500))throw Error()
     show('sent')
    }else{
     const password=String(f.get('password'))
@@ -67,7 +68,7 @@ export default function Recovery(){
     await client.auth.signOut({scope:'global'})
     show('done')
    }
-  }catch{warn(step==='email'?'Unable to start recovery. Try again later.':'Check the code and use a new, unique password.')}
+  }catch{warn(step==='email'?'Unable to start recovery. Try again later.':'Unable to reset the password. Please try again.')}
   finally{wait(false)}
  }
  return <div className="gp work"><main className="startDay">

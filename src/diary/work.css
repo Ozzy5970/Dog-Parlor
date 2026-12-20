@@ -44,3 +44,12 @@
  .gp .reportNav nav button{flex-direction:column;font-size:13px}
  .gp .reportNav .ownerActions .lockOwner{font-size:13px;width:auto;gap:6px}
 }
+
+.gp.work .startDay input:focus{
+ border-color:#60676c!important;
+ box-shadow:0 0 0 3px rgb(96 103 108 / 18%)!important;
+ outline:1px solid #60676c;
+}
+.gp .staffPreview{display:flex;align-items:center;justify-content:center;gap:8px 22px;flex-wrap:wrap;padding:10px 14px;background:#e8f1ee;color:#1c5244;text-align:center}
+.gp .staffPreview button{min-height:40px;font-size:.95rem;border-color:#b1cec4;background:#fff;color:inherit}
+.gp .previewHint{font-size:.95rem;color:#245946;font-weight:650}
