@@ -68,6 +68,7 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  })
  const [transport,setTransport]=useState('None'),[token,verify]=useState(''),[attempt,retry]=useState(0)
  const [key]=useState(uid)
+ const [missingTime,showTimeError]=useState(false)
  const [when,setDate]=useState(()=>{
   const first=date>=day()?date:day()
   if(!demo&&web){
@@ -90,7 +91,7 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  <label>Mobile number<input name="phone" type="tel" defaultValue={previous?.phone} required maxLength={22}/></label></div>
  <label>Email (optional)<input name="email" type="email" maxLength={254} defaultValue={previous?.email}/></label>
  </>
- return <form autoComplete={web?'on':'off'} className="stack" onSubmit={async e=>{
+ return <form autoComplete={web&&!demo?'on':'off'} className="stack" onSubmit={async e=>{
  e.preventDefault()
  // Only appointment fields leave the form. Each dog's answers travel in dogs.
  const form=fields(e.currentTarget)
@@ -99,7 +100,7 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  if(!web&&form.override==='yes')keys.push('override','overrideReason')
  const submitted=Object.fromEntries(keys.map(key=>[key,form[key]??'']))
  submitted.estimate=String(estimate)
- if(!form.time)return
+ if(!form.time){showTimeError(true);return}
  if(dogs.some(d=>!d.service||!d.size||!d.breed.trim()||!d.coatReport))return
  const ok=await save({action:web?'Request':'Book',key,fields:submitted,dogs},token)
  if(!ok){retry(x=>x+1);verify('')}
@@ -123,7 +124,8 @@ export function Booking({s,web,date,save,previous}:{s:Diary,web:boolean,date:str
  {web&&<h2>Your visit</h2>}
  <label>Transport<select value={transport} name="transport" onChange={e=>setTransport(e.target.value)}><option value="None">{web?'I’ll drop off and collect':'Drop and collect'}</option><option value="Collect">Collect from home</option><option value="Deliver">Deliver home</option><option value="Both">Collect and deliver</option></select></label>
  {transport!=='None'&&<label>Address and preferred time · subject to confirmation<textarea required maxLength={320} name="address" defaultValue={previous?.address}/></label>}
- <Times s={s} web={web} date={when} setDate={setDate} ids={dogs.map(x=>serviceIds(x).join("|"))}/>
+ <div onChange={()=>showTimeError(false)}><Times s={s} web={web} date={when} setDate={setDate} ids={dogs.map(x=>serviceIds(x).join("|"))}/></div>
+ {missingTime&&<p className="bad" role="alert">Choose an available appointment time first.</p>}
  {dogs.every(x=>x.service)&&<div className="between"><b>Service estimate</b><b>{money(estimate)}</b></div>}
  {web&&<p className="hint">Allow at least {s.notice} minutes’ notice. We’ll confirm the time, any transport fees and extras with you. A request is not a confirmed booking.</p>}
  {web&&!demo&&<Turnstile key={attempt} sitekey={import.meta.env.VITE_TURNSTILE_SITE_KEY||''} onVerify={verify} onExpire={()=>verify('')}/>}

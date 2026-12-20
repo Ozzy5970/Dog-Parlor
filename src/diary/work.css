@@ -53,3 +53,12 @@
 .gp .staffPreview{display:flex;align-items:center;justify-content:center;gap:8px 22px;flex-wrap:wrap;padding:10px 14px;background:#e8f1ee;color:#1c5244;text-align:center}
 .gp .staffPreview button{min-height:40px;font-size:.95rem;border-color:#b1cec4;background:#fff;color:inherit}
 .gp .previewHint{font-size:.95rem;color:#245946;font-weight:650}
+.tourBar{background:#e7f2ed;color:#1e5143;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px 16px;gap:8px 24px;font-size:14px;line-height:1.4}
+.tourBar span{display:block;font-size:13px}
+.tourBar nav,.restartTour{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}
+.tourBar button{font-weight:650;display:inline-flex;align-items:center;gap:6px;padding:10px;border-radius:12px;min-height:43px;cursor:pointer}
+.tourBar svg{width:16px;height:16px}
+.tourBar button:hover,.restartTour button{background:#fff}
+.tourBar button[aria-pressed=true]{background:#215d4b;color:#fff}
+.restartTour{flex-basis:100%;gap:10px}
+@media(max-width:520px){.tourBar{font-size:13px;padding:10px 4px;text-align:center}.tourBar button{padding:8px}.tourBar svg{display:none}}

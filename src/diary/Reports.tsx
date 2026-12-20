@@ -1,3 +1,4 @@
+import {useSheetBack} from './back'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowDownLeft,ArrowUpRight,ChevronLeft,ChevronRight,Download,Wallet,PawPrint,X,TriangleAlert,Check,Clock3,Pencil,LockKeyhole} from 'lucide-react'
 import {day,money,monthly,stamp,local,plus,staffRef,responsible} from '../../supabase/functions/_shared/diary'
@@ -16,6 +17,7 @@ const gap=(v:number)=>v===0?'Balanced':amount(Math.abs(v))+(v>0?' over':' short'
 const shortDate=(d:string)=>nice(d).split(' ').slice(0,2).join(' ')
 function ReportPanel({title,children,close,busy,error}:{title:string,children:React.ReactNode,close:()=>void,busy:boolean,error:string}){
  const ref=useRef<HTMLDialogElement>(null)
+ useSheetBack(ref)
  useEffect(()=>{const el=ref.current!;el.showModal();return()=>el.close()},[])
  return <dialog ref={ref} aria-label={title} className="panel reportPanel" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
  <div className="between panelTop"><h2>{title}</h2><button className="bare" aria-label="Close details" disabled={busy} onClick={close}><X/></button></div>

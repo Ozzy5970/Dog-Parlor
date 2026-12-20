@@ -16,12 +16,24 @@ test('Staff preview uses a separate menu and starts a fresh shift and till on ev
  assert.equal(report(opened,day()).opening.amount,30000)
  const next=createPreview(menu)
  assert.equal(next.state.shifts.length,0)
- assert.equal(next.state.entries.length,0)
+ assert.equal(report(next.state,day()).items.length,0)
+ assert.equal(next.state.visits.filter(x=>x.status==="Collected").length,6)
  assert.notEqual(next.staff.id,staff.id)
 })
 test('A missing or retired menu cannot stop the owner from opening the staff preview',()=>{
  for(const services of [[],starterMenu().map(x=>({...x,archived:true}))]){
   const {state}=createPreview(services)
   assert.ok(state.visits.every(v=>state.services.some(x=>x.id===v.service&&x.active&&!x.archived)))
+ }
+})
+
+test('A returning dog keeps the same client, previous grooms and paid receipts',()=>{
+ const {state}=createPreview(starterMenu())
+ const active=state.visits.find(x=>x.status==='Here')
+ const previous=state.visits.filter(x=>x.pet===active.pet&&x.status==='Collected')
+ assert.equal(previous.length,2)
+ for(const visit of previous){
+  assert.equal(visit.client,active.client)
+  assert.equal(state.entries.find(e=>e.visit===visit.id).amount,visit.price)
  }
 })

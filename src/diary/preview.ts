@@ -1,3 +1,4 @@
+import {addHistory} from './tour.ts'
 import {day,plus,uid,starterMenu,isPackage,quote} from '../../supabase/functions/_shared/diary.ts'
 import type {Actor,Diary,Service,Visit} from '../../supabase/functions/_shared/diary.ts'
 
@@ -31,5 +32,11 @@ export function createPreview(menu:Service[]){
  visit('Ollie','Spaniel','Medium','tidy','09:00','Here')
  visit('Luna','Labrador','Large','wash','11:30','Booked')
  visit('Biscuit','Maltese','Small','trim','10:15','Request')
+ const clients=['Ivy Fortuin','Devon Jacobs','Mila Adams','Kyle Daniels']
+ state.visits.forEach((v,i)=>{v.client=clients[i];v.phone='000210000'+i})
+ for(const dog of state.visits.slice(0,3)){
+  addHistory(state,dog,12)
+  addHistory(state,dog,42)
+ }
  return {state,pin,staff}
 }

@@ -14,7 +14,10 @@ import {Menu as MenuIcon,Tablet,BookOpen,Users,ShoppingBasket,Clock3,Ellipsis,Pl
 import {active,responsible,familyBalances,instant,apply,at,day,holds,money,plus,report,stamp,tel,total,uid} from '../../supabase/functions/_shared/diary'
 import type {Actor,Command,Diary,Fields,Visit} from '../../supabase/functions/_shared/diary'
 import {supabase} from '../lib/supabase'
-import {demo,people,practiceStaff,guest,cache,fromCache,checkDemoPassword} from './runtime'
+import {useSheetBack} from './back'
+import {acknowledge,beginSave,finishSave,pendingSaves} from './interruption'
+import {tour} from './mode'
+import {demo,savePractice,people,practiceStaff,guest,cache,fromCache,checkDemoPassword} from './runtime'
 import {Booking,Times} from './Booking'
 import {fields,nice} from './format'
 import Dog from './Dog'
@@ -88,6 +91,7 @@ export function StaffCode({submit}:{submit:(pin:string)=>void}){
 }
 function Modal({title,children,close,error,busy,noClose}:{title:string,noClose?:boolean,children:ReactNode,close:()=>void,error:string,busy:boolean}){
  const dialog=useRef<HTMLDialogElement>(null)
+ useSheetBack(dialog)
  useEffect(()=>{
   if(error)dialog.current?.scrollTo(0,0)
   if(!busy&&error)dialog.current?.querySelector<HTMLInputElement>('input[type=password]')?.focus()
@@ -149,7 +153,7 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  const [ownerTab,tab]=useState<'diary'|'reports'>('diary')
  const [menuSize,sizeMenu]=useState('Small')
  const [ownerToken,unlock]=useState(managementToken||'')
- const [interrupted,reviewSave]=useState(()=>!web&&!practice&&!!sessionStorage.getItem('diary-pending'))
+ const [interrupted,reviewSave]=useState(()=>web||practice?[]:pendingSaves())
  const owner=!!ownerToken
  const actor:Actor=web?guest:owner&&demo?{...people[0],id:'manager',name:(practiceStaff().find(x=>x.id===people[0].id)?.name||people[0].name)+' (management)'}:{id:'desk',role:'staff',name:'Reception'}
 
@@ -162,6 +166,8 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  const accessEpoch=useRef(0),businessDay=useRef(day())
  const pending=useRef(false),seen=useRef<Set<string>|null>(null),requestKey=useRef<string>(''),base=useRef(-1)
  const pinFailed=useRef(false)
+ const origin=useRef({page:'',query:''})
+ const visitReturn=useRef('')
  async function authorize(pin:string){
   const epoch=accessEpoch.current
   const cur=preview?s:demo?fromCache():null
@@ -191,22 +197,36 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
   }})
  }
  function open(p='',item='',verified=false){
-  if(p==='Owner login'&&!demo){manage?.();return}
+  if(p==='Owner login'&&(!demo||tour)){manage?.();return}
   offer(null);say('')
   if(p==='Add booking'&&!verified&&!owner&&(!access.current||access.current.expiry<Date.now())){begin(item);return}
   if(!['Add booking','Clients','Visit'].includes(p))access.current=null
+  if(p==='Visit'&&page!=='Visit'&&!visitReturn.current){
+   origin.current=['Clients','Requests'].includes(page)?{page,query}:{page:'',query:''}
+  }
+  if(page==='Visit'&&p&&p!=='Visit'&&!pending.current)visitReturn.current=id
+  if(!p||p==='Owner'){visitReturn.current='';origin.current={page:'',query:''}}
   const target=p==='Move'?s?.visits.find(x=>x.id===item)?.date:undefined
   show(p);select(item);warn('');search('');move(target&&target>=day()?target:date<day()?day():date);requestKey.current=uid();base.current=s?.rev??-1
  }
 
  function lock(){
-  if(!demo){lockApp?.();return}
+  if(!demo||tour){lockApp?.();return}
   accessEpoch.current++
   unlock('')
   if(!demo)put(null)
   open()
  }
  function close(){
+  if(page==='Visit'&&origin.current.page){
+   const dest=origin.current
+   visitReturn.current='';origin.current={page:'',query:''}
+   open(dest.page);search(dest.query);return
+  }
+  if(visitReturn.current&&['Edit','Groom notes','Cancel','No show','Arrive','Payment','Pay family','Dispatch','Move','Notify','Checkout','Add booking','Collect'].includes(page)){
+   const visit=visitReturn.current
+   open('Visit',visit);visitReturn.current='';return
+  }
   if(owner){
    if(managementToken&&['Owner area','Work tablet','Clients','Visit','Requests','Add booking','Notify','On duty'].includes(page))open(ownerTab==='reports'?'Owner':'')
    else if(managementToken&&['Move','Discount','Extra','Refund','Quote','Collect'].includes(page))open('Visit',id)
@@ -215,13 +235,14 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
    else open('Owner area')
    return
   }
-  if(page==='Receipts'||page==='Privacy notice'){open('More');return}
+  if(['Receipts','Privacy notice','Price list','Shopping list','Expenses','Cash-up','Pause'].includes(page)){open('More');return}
   if(demo&&page==='Request appointment'){open('Website');return}
+  if(page==='Return'){open('Cash-up');return}
   if(page==='Update expense'||page==='Expense'){open('Expenses');return}
   open(web?'Website':'')
  }
  useEffect(()=>{
-  if(web)return
+  if(web||tour)return
   const suspend=()=>{
    document.querySelectorAll<HTMLInputElement>('.gp input[type=password]').forEach(el=>{el.value=''})
    access.current=null
@@ -234,7 +255,7 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
   return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',suspend)}
  },[web,ownerToken,preview])
  useEffect(()=>{
-  if(!ownerToken||!demo)return
+  if(!ownerToken||!demo||tour)return
   let timer:number
   const reset=()=>{clearTimeout(timer);timer=window.setTimeout(()=>{accessEpoch.current++;unlock('');if(!demo)put(null);show('');select('')},300000)}
   reset()
@@ -309,6 +330,9 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  const list=visits.filter(x=>((x.left?stamp(x.left).slice(0,10):x.date)===date||(date===today&&active(x)))&&x.status!=='Request').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))
  const filtered=list.filter(x=>filter==='All'?!['Cancelled','Expired','No show','Collected'].includes(x.status):filter==='Here'?x.status==='Here':filter==='History'?['Cancelled','Expired','No show','Collected'].includes(x.status):x.status===filter)
  const count=s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(today)).length
+ const practiceTeam=tour?practiceStaff().filter(p=>!s.retired?.includes(p.id)):[]
+ const sampleCode=practiceTeam.find(p=>s.shifts.some(x=>!x.end&&x.staff===p.id))||practiceTeam.find(p=>p.id==='b')||practiceTeam[0]
+ const hint=preview?.pin||sampleCode?.code
  const closed=!!till.closed&&!count
  const opening=!till.opening&&s.requiresOpening
  const paused=pausedNow(s,now)
@@ -356,14 +380,17 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
      if(photo&&['Expense','Update expense'].includes(c.action))dataFields.receipt='attached'
      const res=apply(cur,who,c)
      if(photo&&['Expense','Update expense'].includes(c.action))res.entries.find(x=>x.id===(c.action==='Expense'?c.key:c.id))!.receipt='data:image/jpeg;base64,'+photo
-     if(!preview)localStorage.setItem(cache,JSON.stringify(res))
+     if(!preview)savePractice(res)
      return res
     }
-    next=!preview&&navigator.locks?await navigator.locks.request(cache,commit):commit()
+    next=!preview&&!tour&&navigator.locks?await navigator.locks.request(cache,commit):commit()
    }else{
-    if(!web)sessionStorage.setItem('diary-pending',c.key)
+    if(!web)beginSave(c.key)
     const {data,error}=managementToken&&['Collect','Reopen'].includes(c.action)?await signedRequest({command:c,rev:s.rev},managementToken):desk?await desk({command:c,rev:s.rev,pin,photo,bookingPass}):await supabase.functions.invoke('parlour',{headers:ownerToken?{Authorization:'Bearer '+ownerToken}:undefined,body:web?{mode:'web',command:c,token}:{mode:ownerToken?'owner':'staff',command:c,rev:s.rev,pin,photo,bookingPass}})
-    if(!web&&!error&&data)sessionStorage.removeItem('diary-pending')
+    if(!web&&!error&&data&&!data.message?.startsWith('Unable to confirm')){
+     finishSave(c.key)
+     reviewSave(old=>old.filter(id=>id!==c.key))
+    }
     if(epoch!==accessEpoch.current){say('Owner area locked. Verify the last change before repeating.');return false}
     if(error)throw Error('Save unconfirmed. Refresh and verify before repeating.')
     if(data.locked){warn('Check the work tablet registration.');return false}
@@ -372,15 +399,16 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
     next=data.state
    }
    put(next);tick(Date.now())
-   if(c.action==='Book')access.current=null
+   if(c.action==='Book'){access.current=null;visitReturn.current=''}
    if(c.action==='Book'&&c.fields){selectDate(c.fields.date);tab('diary')}
    if(c.action==='Request')open('Request received')
    else if(c.action==='Move'&&v){
+    visitReturn.current='';origin.current={page:'',query:''}
     const proposed=next.visits.find(x=>x.id===v.id)!
     selectDate(proposed.date);notify(proposed,'Proposal',next.visits)
    }
-   else if(c.action==='Accept'&&v){selectDate(v.date);notify(v,'Confirmation')}
-   else if(c.action==='Checkout')close()
+   else if(c.action==='Accept'&&v){visitReturn.current='';origin.current={page:'',query:''};selectDate(v.date);notify(v,'Confirmation')}
+   else if(['Checkout','Close','Pause','Float'].includes(c.action))open()
    else if(['Extra','Discount','Payment','Pay family','Refund','Quote','Edit','Link'].includes(c.action))open('Visit',id)
    else if(c.action==='Clock'){
     if(c.fields?.direction==='in'&&!report(next,day()).opening)open('Float')
@@ -406,6 +434,7 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
    else say(c.action==='Request'?'Request saved':c.action==='Clock'?(c.fields?.direction==='out'?'Clocked out':'Clocked in'):c.action==='Accept'?'Booking accepted':'Saved to the diary')
    return true
   }catch(e){
+   if(!practice&&!web)reviewSave(pendingSaves())
    const msg=e instanceof Error?e.message:'Check the diary before retrying.'
    pinFailed.current=/incorrect code|code not recognised|four-digit|clocked-in employee|staff code is inactive/i.test(msg)
    warn(msg);return false
@@ -455,11 +484,11 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  {button('Find a receipt','Receipts','',<Search/>)}
  {s.launchLocked?<p>Online requests paused for setup</p>:button(paused?'Resume online requests':'Pause online requests','Pause','',<CalendarDays/>)}
 
- {button(preview?'Exit preview':'Owner login','Owner login','',<UserRound/>,'primary')}
+ {button(preview?'Exit preview':tour?'Owner view':'Owner login','Owner login','',<UserRound/>,'primary')}
  <details><summary>More tools</summary><div className="stack">
  {button('Privacy notice','Privacy notice')}
  <button onClick={()=>beep(true)}><Volume2/>Test double ping</button>
- {!preview&&(demo?<>{button('Customer website','Website','',<Globe/>)}{button('Reset sample day','Reset','',<RotateCcw/>)}</>:<button onClick={()=>lockApp?.()}><LogOut/>Lock tablet</button>)}
+ {!tour&&!preview&&(demo?<>{button('Customer website','Website','',<Globe/>)}{button('Reset sample day','Reset','',<RotateCcw/>)}</>:<button onClick={()=>lockApp?.()}><LogOut/>Lock tablet</button>)}
  </div></details></>
  if(page==='Privacy notice')return <PrivacyNotice/>
  if(page==='Start shift')return <StaffCode submit={pin=>void act('Clock',{direction:'in',pin})}/>
@@ -477,9 +506,9 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  {!demo&&<label>Owner email<input name="email" type="email" autoComplete="username" required/></label>}
  <label>Owner password<input type="password" autoFocus={demo} name="password" autoComplete="off" required/></label>
  <button className="primary">Open management</button></form>
- if(page==='Work tablet'&&managementToken)return <WorkTablet token={ownerToken} paired={paired} exit={lock}/>
+ if(page==='Work tablet'&&managementToken&&!tour)return <WorkTablet token={ownerToken} paired={paired} exit={lock}/>
  if(page==='Owner area'&&owner)return <>
- {demo&&button('Monthly reports','Owner','',<ChartColumn/>,'primary')}
+ {demo&&!tour&&button('Monthly reports','Owner','',<ChartColumn/>,'primary')}
  {button('Edit services & prices','Services','',<Scissors/>)}
  {button('Staff codes','Staff codes','',<Users/>)}
  {button('Closures','Closures','',<CalendarDays/>)}
@@ -488,9 +517,9 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  {previewStaff&&<button onClick={()=>previewStaff(s.services)}><Tablet/>Staff preview</button>}
  {till.closed&&(paired||demo)&&button('Reopen till','Reopen')}
  <details><summary>Change a charge or record a refund</summary><p>Choose a visit to apply a discount, add a charge or log money returned to a customer.</p><label>Find a visit<input value={query} onChange={e=>search(e.target.value)}/></label>{history(visits.filter(x=>x.status!=='Request'&&(query.trim()||x.date===today)&&[x.client,x.name,x.phone].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)))}</details>
- {demo&&<button onClick={lock}><LogOut/>Lock management</button>}</>
- if(owner&&page==='Staff codes')return <TeamAdmin token={ownerToken} run={act} s={s}/>
- if(page==='Reset')return <><p>Replace the fictional data on this device. Choose where to start.</p><button onClick={()=>{localStorage.setItem(cache,JSON.stringify(openingSample()));location.reload()}}>Before opening</button><button onClick={()=>{localStorage.removeItem(cache);location.reload()}}>Busy day</button></>
+ {demo&&!tour&&<button onClick={lock}><LogOut/>Lock management</button>}</>
+ if(owner&&page==='Staff codes')return <>{tour&&<p className="previewHint">Use made-up names and PINs only.</p>}<TeamAdmin token={ownerToken} run={act} s={s}/></>
+ if(page==='Reset'&&!tour)return <><p>Replace the fictional data on this device. Choose where to start.</p><button onClick={()=>{localStorage.setItem(cache,JSON.stringify(openingSample()));location.reload()}}>Before opening</button><button onClick={()=>{localStorage.removeItem(cache);location.reload()}}>Busy day</button></>
  if(page==='Clients')return <><label>Search by client, phone, dog or breed<input autoFocus value={query} onChange={e=>search(e.target.value)} /></label>
  {peopleList.length?history(peopleList.filter((x,i,a)=>a.findIndex(y=>x.pet===y.pet)===i)):<p>No matches.</p>}{button('New booking','Add booking','',<Plus/>)}</>
  if(page==='On duty')return count?s.shifts.filter(x=>!x.end&&stamp(x.start).startsWith(today)).map(x=><div className="between block" key={x.id}><b>{x.name}</b><span>Since {stamp(x.start).slice(-5)}</span></div>):<p>No one has clocked in today.</p>
@@ -612,21 +641,21 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
   <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Owner area')}><MenuIcon/>Manage</button>
  </nav>
  <div className="line ownerActions">
-  <button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Work tablet')}><Tablet/>Work tablet</button>
-  <button disabled={busy} className="lockOwner" onClick={lock} aria-label={paired?'Return to staff screen':'Sign out'}><LogOut/>{paired?'Staff screen':'Sign out'}</button>
+  {!tour&&<button disabled={busy} aria-haspopup="dialog" onClick={()=>open('Work tablet')}><Tablet/>Work tablet</button>}
+  {!tour&&<button disabled={busy} className="lockOwner" onClick={lock} aria-label={paired?'Return to staff screen':'Sign out'}><LogOut/>{paired?'Staff screen':'Sign out'}</button>}
  </div></>
  if(managementToken&&ownerTab==='reports')return <>
  <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={page==='Owner'?error:''} actions={ownerNav}/>
  {page!=='Owner'&&<div className={'gp ownerOverlay'+(big?' wide':'')}>
  <Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={offline?'Connection lost. Totals may be out of date.':error}>
- {interrupted&&<p role="alert">Check the last interrupted save before repeating it.</p>}
+ {interrupted.length>0&&<p role="alert">Check the last interrupted save before repeating it.</p>}
  {renderPanel()}
  </Modal></div>}
  </>
  if(page==='Owner'&&owner&&!managementToken)return <Reports offline={offline} token={ownerToken} s={s} run={act} close={close} busy={busy} error={error}/>
  return <div className={'gp'+(big?' wide':'')} onPointerDown={()=>{if(!audio.ctx&&!web)try{audio.ctx=new AudioContext()}catch{/* optional */}}}>
  {preview&&<div className="staffPreview"><strong>Staff preview</strong><span>Practice PIN <b>{preview.pin}</b></span><span>Sample data only. Changes are discarded.</span><button onClick={lockApp}>Exit preview</button></div>}
- {interrupted&&<div role="alert" className="notice between">A save was interrupted. Check the latest records before repeating it.<button onClick={()=>{sessionStorage.removeItem('diary-pending');reviewSave(false)}}>Dismiss</button></div>}
+ {interrupted.length>0&&<div role="alert" className="notice between">A save was interrupted. Check the latest records before repeating it.<button onClick={()=>{acknowledge(interrupted);reviewSave([])}}>Dismiss</button></div>}
  {(!startScreen||web||website)&&<header><div className={managementToken?'wrap top reportNav':'wrap top'}>{managementToken?ownerNav:<>{(web||website)&&<Brand/>}
  {!web&&!website&&!closed&&<nav><button className="navOn" onClick={()=>{selectDate(today);close()}}><BookOpen/>Diary</button>
  {button('Clients','Clients','',<Users/>)}
@@ -655,9 +684,9 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  <h1>{closed?'Day closed':till.closed?'Cash-up saved':count?'Opening float':'Start your shift'}</h1>
  {till.closed&&!closed&&button('Clock out','Clock','',<Clock3/>,'handover')}
  {!till.closed&&button(count?'Count float':'Clock in',count?'Float':'Start shift','',<Clock3/>,'handover')}
- {!closed&&!preview&&button('Owner login','Owner login','',null,'bare')}
- {closed&&demo&&button('Start another sample day','Reset')}
- {closed&&!preview&&button('Owner login','Owner login')}
+ {!closed&&!preview&&button(tour?'Owner view':'Owner login','Owner login','',null,'bare')}
+ {closed&&demo&&!tour&&button('Start another sample day','Reset')}
+ {closed&&!preview&&button(tour?'Owner view':'Owner login','Owner login')}
  {!practice&&<button onClick={()=>lockApp?.()}>Lock tablet</button>}
  <PrivacyLink/>
  </main>:
@@ -690,8 +719,8 @@ export default function Parlour({preview,previewStaff,paired=false,managementTok
  </div>})}
  {!filtered.length&&!(filter==='All'&&protectedTimes.length)&&<div className="empty"><PawPrint/><h3>{filter==='All'?'No visits scheduled':'Nothing here yet'}</h3>{filter==='All'&&<p>Choose another day or add a booking.</p>}</div>}
  </section></div></main>}
- {gate&&<Modal key="pin" title="Staff code" noClose={gate.title==='Add booking'} close={gate.cancel} busy={busy} error={error}>{preview&&<p className="previewHint">Practice PIN {preview.pin}</p>}<StaffCode submit={gate.submit}/></Modal>}
- {page&&!website&&page!=='Owner'&&<Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={gate?'':error}>{preview&&<p className="previewHint">Staff preview · Practice PIN {preview.pin}</p>}{renderPanel()}</Modal>}
+ {gate&&<Modal key="pin" title="Staff code" noClose={gate.title==='Add booking'} close={gate.cancel} busy={busy} error={error}>{hint&&<p className="previewHint">Practice PIN {hint}</p>}<StaffCode submit={gate.submit}/></Modal>}
+ {page&&!website&&page!=='Owner'&&<Modal key={page+id} title={help[page]||page} close={close} busy={busy} error={gate?'':error}>{hint&&(preview||['Start shift','Clock'].includes(page))&&<p className="previewHint">Practice PIN {hint}</p>}{renderPanel()}</Modal>}
  {toast&&<div role="status" className="toast">{toast}{undo&&<button onClick={()=>{const x=visits.find(d=>d.id===undo.id);if(x)void quick('Undo status',x,undo.key)}} disabled={busy}>Undo</button>}</div>}
  </div>
 }

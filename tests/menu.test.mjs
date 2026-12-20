@@ -94,3 +94,26 @@ test('Fresh data spans two months with reconcilable sales and explained cash dif
  assert.ok(!opening.shifts.some(x=>!x.end))
  assert.equal(report(opening,day()).items.length,0)
 })
+
+import {practiceDay,cleanOpening} from '../src/diary/tour.ts'
+test('Shared practice day has an open shop, returning clients, real menu packages and a clean reset',()=>{
+ const shop=practiceDay(seed())
+ const today=day()
+ const recent=shop.visits.filter(v=>v.date>=today)
+ assert.ok(recent.some(x=>x.status==='Request'))
+ assert.ok(recent.some(x=>x.status==='Ready'))
+ assert.ok(shop.hours[new Date(today).getUTCDay()])
+ const juno=recent.find(x=>x.name==='Juno')
+ assert.ok(shop.visits.some(v=>v.pet===juno.pet&&v.status==='Collected'&&v.client===juno.client))
+ for(const v of recent){
+  const service=shop.services.find(x=>x.active&&x.id===v.service)
+  assert.equal(v.price,service.price)
+  if(v.status==='Ready')assert.equal(total(shop,v).due,0)
+ }
+ const past=shop.entries.filter(x=>stamp(x.at).slice(0,10)<today)
+ cleanOpening(shop)
+ assert.deepEqual(shop.entries,past)
+ assert.equal(shop.shifts.filter(x=>!x.end).length,0)
+ assert.equal(report(shop,today).items.length,0)
+ assert.ok(!shop.visits.some(x=>['Ready','Here'].includes(x.status)))
+})

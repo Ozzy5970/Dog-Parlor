@@ -1,3 +1,4 @@
+import {tour} from '../diary/mode'
 import { createClient } from '@supabase/supabase-js'
 
 export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || (import.meta.env.PROD ? 'https://pzwlqdyqdtkkfsbkakqw.supabase.co' : '')
@@ -9,6 +10,7 @@ if (import.meta.env.VITE_REHEARSAL !== 'yes' && (!supabaseUrl || !supabaseAnonKe
 }
 
 export const supabase = createClient(supabaseUrl || 'https://unconfigured.invalid', supabaseAnonKey || 'unconfigured', {
+  ...(tour?{global:{fetch:async():Promise<Response>=>{throw Error('Practice is offline.')}}}:{}),
   auth: {
     storageKey: 'groomers-tablet',
     autoRefreshToken: false,

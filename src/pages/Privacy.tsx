@@ -1,4 +1,5 @@
 import {ShieldCheck} from 'lucide-react'
+import {tour} from '../diary/mode'
 import {demo} from '../diary/runtime'
 
 // Public notice settings only. Never put credentials or private contact details here.
@@ -11,7 +12,7 @@ const retention = import.meta.env.VITE_PRIVACY_RETENTION?.trim()
 const draft = demo || !(business && address && (email || phone) && transfers && retention)
 
 // The private review is hosted as a single static file without server rewrites.
-export const privacyHref=demo?'/?privacy=1':'/privacy'
+export const privacyHref=demo&&!tour?'/?privacy=1':'/privacy'
 export function PrivacyLink({label='Privacy notice'}:{label?:string}){
  return <a className="privacyLink" href={privacyHref} target="_blank" rel="noopener noreferrer">
   <ShieldCheck size={16} aria-hidden="true"/>{label}

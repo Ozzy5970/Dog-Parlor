@@ -1,4 +1,5 @@
 import './diary/styles.css'
+import {tour} from './diary/mode'
 import {lazy,Suspense} from 'react'
 import {BrowserRouter,Routes,Route,Navigate} from 'react-router-dom'
 import Terms from './pages/Terms'
@@ -9,10 +10,12 @@ import Home from './pages/Home'
 import Choose from './pages/Choose'
 import {demo} from './diary/runtime'
 
+const PracticeTour=lazy(()=>import('./diary/Practice'))
 const WorkApp=lazy(()=>import('./diary/WorkApp'))
 const practice=demo?lazy(()=>import('./diary/Parlour')):null
 const work=location.origin==='https://app.groomersdogparlour.co.za'
-if(work){
+if(tour)document.title='Groomers · Practice diary'
+else if(work){
  document.title='Groomers · Work diary'
  const manifest=document.createElement('link')
  manifest.rel='manifest'
@@ -26,6 +29,7 @@ if(work){
  try{sessionStorage.removeItem('groomers-tablet')}catch{/* No persistent public sessions. */}
 }
 export default function App(){
+ if(tour)return <Suspense fallback={<div className="gp center">Opening practice day…</div>}><PracticeTour/></Suspense>
  if(demo&&practice){
   const Practice=practice
   return location.pathname==='/privacy'||new URLSearchParams(location.search).get('privacy')==='1'?<Privacy/>:<Suspense><Practice/></Suspense>

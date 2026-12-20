@@ -1,3 +1,4 @@
+import {beginSave,finishSave,pendingSaves} from './interruption'
 import {createPreview} from './preview'
 import Recovery from './Recovery'
 import {useEffect,useRef,useState} from 'react'
@@ -142,17 +143,18 @@ function Workspace(){
   const run=epoch.current
   try{
    const start=screen==='start'
-   if(start)sessionStorage.setItem('diary-pending','clock')
-   const {data,error}=await signedRequest(start?{pin,rev:status.rev,command:{action:'Clock',key:crypto.randomUUID(),fields:{direction:'in'}}}:{pin,unlock:true})
-   if(start&&data&&!error)sessionStorage.removeItem('diary-pending')
+   const key=crypto.randomUUID()
+   if(start)beginSave(key)
+   const {data,error}=await signedRequest(start?{pin,rev:status.rev,command:{action:'Clock',key,fields:{direction:'in'}}}:{pin,unlock:true})
+   if(start&&data&&!error&&!data.message?.startsWith('Unable to confirm'))finishSave(key)
    if(run!==epoch.current)return
-   if(error||!data)throw Error()
+   if(error||!data||data.message?.startsWith('Unable to confirm'))throw Error()
    if(data.conflict||data.locked){await home();return}
    if(!data.pass||!data.state){warn('Unable to sign in. Try again or ask the owner.');return}
    ticket.current=data.pass
    showFloat(!report(data.state,day()).opening)
    go('desk')
-  }catch{if(run===epoch.current)warn('Connection lost. Check the clock before trying again.')}
+  }catch{if(run===epoch.current)await home()}
   finally{if(run===epoch.current)wait(false)}
  }
  async function desk(body:object){
@@ -177,6 +179,7 @@ function Workspace(){
  {logo}
  {screen==='home'&&<>
  {error?<button onClick={()=>void home()}>Try again</button>:<>
+ {pendingSaves().length>0&&<p role="alert">A save may have been interrupted. Check the last entry before repeating it.</p>}
  {status.working&&<button className="handover" onClick={()=>go('resume')}>Unlock diary</button>}
  {!status.closed&&<button className={status.working?'':'handover'} onClick={()=>go('start')}>Clock in</button>}
  {status.closed&&!status.working&&<h1>Day closed</h1>}

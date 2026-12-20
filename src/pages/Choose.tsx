@@ -3,7 +3,9 @@ import {Link} from 'react-router-dom'
 import {ArrowLeft,CalendarClock,CheckCircle2,Phone} from 'lucide-react'
 import {Booking} from '../diary/Booking'
 import {supabase} from '../lib/supabase'
-import {day,pausedNow} from '../../supabase/functions/_shared/diary'
+import {tour} from '../diary/mode'
+import {fromCache,savePractice,guest} from '../diary/runtime'
+import {apply,day,pausedNow} from '../../supabase/functions/_shared/diary'
 import type {Diary} from '../../supabase/functions/_shared/diary'
 import './booking.css'
 
@@ -21,12 +23,13 @@ function CallParlour({phone}:{phone?:string}){
 
 async function availability():Promise<Diary|null>{
  try{
+  if(tour)return fromCache()
   const {data,error}=await supabase.functions.invoke('parlour',{body:{mode:'web'}})
   return error?null:data?.state??null
  }catch{return null}
 }
 
-export default function Choose(){
+export default function Choose({returnToStaff}:{returnToStaff?:()=>void}){
  const [s,put]=useState<Diary|null>(null)
  const [loading,wait]=useState(true),[error,warn]=useState(''),[busy,send]=useState(false),[done,finish]=useState(false)
  const [reload,retry]=useState(0)
@@ -50,16 +53,16 @@ export default function Choose(){
   document.addEventListener('visibilitychange',checkPause)
   return ()=>{current=false;document.removeEventListener('visibilitychange',checkPause)}
  },[s,done,busy])
- const paused=s&&(pausedNow(s)||!import.meta.env.VITE_TURNSTILE_SITE_KEY)
+ const paused=s&&(pausedNow(s)||!tour&&!import.meta.env.VITE_TURNSTILE_SITE_KEY)
  const open=s&&!paused&&!done
  return <div className={'bookingPage '+(open?'bookingOpen':'bookingNotice')}>
-  <Link className="backHome" to="/" aria-label="Back to Groomers"><ArrowLeft size={22} aria-hidden/></Link>
+  {tour?<button className="backHome" onClick={returnToStaff} aria-label="Back to staff"><ArrowLeft size={22}/></button>:<Link className="backHome" to="/" aria-label="Back to Groomers"><ArrowLeft size={22} aria-hidden/></Link>}
   <section className="bookingIntro" aria-labelledby="bookingTitle">
    <img className="bookingLogo" src="/logo-transparent-optimized.png" alt="Groomers Dog Parlour" width="128" height="128"/>
    <h1 id="bookingTitle" className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-900 leading-tight">
     {done?'Request':'Book an'} <span className="bg-gradient-to-r from-indigo-600 to-rose-600 bg-clip-text text-transparent">{done?'received':'Appointment'}</span>
    </h1>
-   {done?<p className="bookingMessage" role="status"><CheckCircle2 aria-hidden/>We’ll contact you to confirm the time and price.</p>
+   {done?<p className="bookingMessage" role="status"><CheckCircle2 aria-hidden/>{tour?'Open Staff to review the practice request.':'We’ll contact you to confirm the time and price.'}</p>
    :loading?<p className="bookingMessage" role="status">Checking availability…</p>
    :!s?<><p className="bookingMessage" role="alert">We couldn’t check availability.</p><button className="retryBooking" onClick={()=>{wait(true);retry(x=>x+1)}}>Try again</button></>
    :paused?<><p className="bookingMessage" role="status"><CalendarClock aria-hidden/>Online appointments are paused.</p>
@@ -71,6 +74,11 @@ export default function Choose(){
     if(busy)return false
     send(true);warn('')
     try{
+     if(tour){
+      try{savePractice(apply(fromCache(),guest,command))}
+      catch(e){warn(e instanceof Error?e.message:'Review your appointment.');return false}
+      finish(true);window.scrollTo(0,0);return true
+     }
      const {data,error}=await supabase.functions.invoke('parlour',{body:{mode:'web',command,token}})
      if(error||!data?.state){
       const latest=data?.message?await availability():null
